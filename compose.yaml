@@ -2,6 +2,7 @@ name: pige-mot
 
 services:
   app:
+    image: fboucher/pige-mot:${PIGE_MOT_VERSION:-latest}
     build:
       context: .
       dockerfile: src/PigeMot.Web/Dockerfile
@@ -33,6 +34,7 @@ services:
         condition: service_healthy
 
   dab:
+    image: fboucher/pige-mot-dab:${PIGE_MOT_VERSION:-latest}
     build:
       context: .
       dockerfile: dab/Dockerfile

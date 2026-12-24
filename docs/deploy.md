@@ -46,15 +46,35 @@ If Traefik gets its certificates from a resolver, add the label `traefik.http.ro
 
 ## 4. Start and update
 
-Set up [backups](backup.md) first, then start everything. The same commands install an update:
+Set up [backups](backup.md) first. Then choose a [release](https://github.com/fboucher/pige-mot/releases) and set its number in `.env`, without the "v":
+
+```dotenv
+PIGE_MOT_VERSION=0.1.0
+```
+
+Get the files of the same release. The Compose files and the database scripts come from there:
 
 ```bash
-git pull
+git fetch --tags
 ```
 
 ```bash
-docker compose -f compose.yaml -f compose.backup.yaml -f compose.deploy.yaml up -d --build
+git checkout v0.1.0
 ```
+
+Download the images from Docker Hub, then start everything:
+
+```bash
+docker compose -f compose.yaml -f compose.backup.yaml -f compose.deploy.yaml pull
+```
+
+```bash
+docker compose -f compose.yaml -f compose.backup.yaml -f compose.deploy.yaml up -d --no-build
+```
+
+The same steps install an update. The version at the bottom of the app shows which release is running.
+
+To run code that is not released yet, replace the last two commands with `up -d --build`.
 
 New database scripts run by themselves. Sessions and progress survive an update.
 

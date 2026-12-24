@@ -1,10 +1,13 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /source
+COPY Directory.Build.props .
 COPY src/PigeMot.Web/PigeMot.Web.csproj src/PigeMot.Web/
 RUN dotnet restore src/PigeMot.Web/PigeMot.Web.csproj
 COPY tools/wordlist/candidates.csv tools/wordlist/
 COPY src/PigeMot.Web/ src/PigeMot.Web/
-RUN dotnet publish src/PigeMot.Web/PigeMot.Web.csproj -c Release --no-restore -o /out
+# The commit, shown after the version. The release workflow gives it, because .git is not copied here.
+ARG SOURCE_REVISION=
+RUN dotnet publish src/PigeMot.Web/PigeMot.Web.csproj -c Release --no-restore -o /out -p:SourceRevisionId=$SOURCE_REVISION
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app

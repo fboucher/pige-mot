@@ -1,5 +1,6 @@
 services:
   backup:
+    image: fboucher/pige-mot-backup:${PIGE_MOT_VERSION:-latest}
     build:
       context: ./backup
       dockerfile: Dockerfile

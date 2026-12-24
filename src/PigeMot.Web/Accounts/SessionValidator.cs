@@ -8,23 +8,25 @@ namespace PigeMot.Web.Accounts;
 
 /// <summary>
 /// Sessions last for months, so this checks now and then that the account still exists
-/// with the same role, and signs the user out when it does not.
+/// with the same role and session version, and signs the user out when it does not.
 /// </summary>
 public class SessionValidator(DataApiClient dataApi, IMemoryCache cache, ILogger<SessionValidator> logger)
     : CookieAuthenticationEvents
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(1);
 
+    public static string CacheKey(Guid userId) => $"account:{userId}";
+
     public override async Task ValidatePrincipal(CookieValidatePrincipalContext context)
     {
         var userId = context.Principal!.GetUserId();
-        string? role;
+        User? user;
         try
         {
-            role = await cache.GetOrCreateAsync($"role:{userId}", async entry =>
+            user = await cache.GetOrCreateAsync(CacheKey(userId), async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = CheckInterval;
-                return (await dataApi.GetUserAsync(userId))?.Role;
+                return await dataApi.GetUserAsync(userId);
             });
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
@@ -34,7 +36,9 @@ public class SessionValidator(DataApiClient dataApi, IMemoryCache cache, ILogger
             return;
         }
 
-        if (role is null || role != context.Principal!.FindFirstValue(ClaimTypes.Role))
+        if (user is null
+            || user.Role != context.Principal!.FindFirstValue(ClaimTypes.Role)
+            || user.SessionVersion != context.Principal!.GetSessionVersion())
         {
             context.RejectPrincipal();
             await context.HttpContext.SignOutAsync();

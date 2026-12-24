@@ -11,6 +11,9 @@ public record PuzzleView(
     Guid Id, DateOnly Date, string Tiles, int LetterCount, IReadOnlyList<Guid> ImageIds, string? Word,
     IReadOnlyDictionary<int, int> RevealedTiles, IReadOnlySet<int> RemovedTiles);
 
+/// <summary>A past day of the archive. The word is null until the player has found it.</summary>
+public record ArchiveDay(DateOnly Date, string? Word);
+
 public class GameService(DataApiClient dataApi, GameCalendar calendar, IOptions<CoinOptions> coins)
 {
     public int RevealLetterCost => coins.Value.RevealLetter;
@@ -22,6 +25,17 @@ public class GameService(DataApiClient dataApi, GameCalendar calendar, IOptions<
         date <= calendar.Today && await dataApi.GetPuzzleByDateAsync(date) is { } puzzle
             ? await ToViewAsync(userId, puzzle)
             : null;
+
+    /// <summary>The days before today that have a puzzle, most recent first.</summary>
+    public async Task<List<ArchiveDay>> GetArchiveAsync(Guid userId)
+    {
+        var solved = (await dataApi.GetSolvedAsync(userId)).Select(s => s.PuzzleId).ToHashSet();
+        return
+        [
+            .. (await dataApi.GetPuzzlesBeforeAsync(calendar.Today))
+                .Select(puzzle => new ArchiveDay(puzzle.PlayDate, solved.Contains(puzzle.Id) ? puzzle.Word : null)),
+        ];
+    }
 
     /// <summary>
     /// Checks an answer. When it is right, saves the solved puzzle with its coins and returns the
@@ -88,7 +102,7 @@ public class GameService(DataApiClient dataApi, GameCalendar calendar, IOptions<
         var answer = LetterTiles.FindAnswer(puzzle.Tiles, letters);
         return new(
             puzzle.Id, puzzle.PlayDate, puzzle.Tiles, letters.Length,
-            [puzzle.Image1Id, puzzle.Image2Id, puzzle.Image3Id, puzzle.Image4Id],
+            puzzle.ImageIds,
             solved ? puzzle.Word : null,
             hints.Where(hint => hint.LetterIndex >= 0 && hint.LetterIndex < answer.Length)
                 .ToDictionary(hint => hint.LetterIndex, hint => answer[hint.LetterIndex]),

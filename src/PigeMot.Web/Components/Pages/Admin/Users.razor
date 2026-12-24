@@ -2,12 +2,15 @@
 @rendermode ConnectedOnly
 @inject AccountService Accounts
 @inject DataApiClient DataApi
+@inject GameCalendar Calendar
 @inject ILogger<Users> Logger
 
 <PageTitle>Utilisateurs - Pige-Mot</PageTitle>
 
 <section class="card">
     <h1>Utilisateurs</h1>
+
+    <LowStockWarning Today="Calendar.Today" Puzzles="upcoming" />
 
     <h2>Créer un utilisateur</h2>
     <form @onsubmit="CreateAsync">
@@ -40,17 +43,34 @@
 
     <h2>Comptes</h2>
     <table>
-        <thead><tr><th>Nom</th><th>Rôle</th></tr></thead>
+        <thead><tr><th>Nom</th><th>Rôle</th><th>Mot de passe</th></tr></thead>
         <tbody>
             @foreach (var user in users)
             {
                 <tr @key="user.Id">
                     <td>@user.Username</td>
                     <td>@(user.Role == Roles.Admin ? "Administrateur" : "Joueur")</td>
+                    <td><button type="button" class="link" @onclick="() => StartReset(user)">Changer</button></td>
                 </tr>
             }
         </tbody>
     </table>
+
+    @if (resetting is not null)
+    {
+        <h2>Nouveau mot de passe pour « @resetting.Username »</h2>
+        <form @onsubmit="ResetAsync">
+            <label>
+                Nouveau mot de passe (au moins @AccountService.MinPasswordLength caractères)
+                <input @bind="newPassword" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" required minlength="@AccountService.MinPasswordLength" />
+            </label>
+            <p>L'ancien mot de passe cessera de fonctionner, et cette personne devra se reconnecter sur tous ses appareils. Ses mots et ses pièces ne changent pas.</p>
+            <div class="choices">
+                <button type="submit" class="primary" disabled="@saving">Changer le mot de passe</button>
+                <button type="button" class="secondary" disabled="@saving" @onclick="() => resetting = null">Annuler</button>
+            </div>
+        </form>
+    }
 </section>
 
 @code {
@@ -61,10 +81,40 @@
     private string? success;
     private bool saving;
     private List<User> users = [];
+    private List<Puzzle>? upcoming;
+    private User? resetting;
+    private string newPassword = "";
 
     protected override Task OnInitializedAsync() => RunAsync(LoadAsync);
 
-    private async Task LoadAsync() => users = await DataApi.GetUsersAsync();
+    private async Task LoadAsync()
+    {
+        users = await DataApi.GetUsersAsync();
+        upcoming = await DataApi.GetPuzzlesFromAsync(Calendar.Today);
+    }
+
+    private void StartReset(User user)
+    {
+        resetting = user;
+        newPassword = "";
+        error = success = null;
+    }
+
+    private async Task ResetAsync()
+    {
+        saving = true;
+        error = success = null;
+        await RunAsync(async () =>
+        {
+            error = await Accounts.ResetPasswordAsync(resetting!.Id, newPassword);
+            if (error is null)
+            {
+                success = $"Le mot de passe de « {resetting.Username} » est changé.";
+                resetting = null;
+            }
+        });
+        saving = false;
+    }
 
     private async Task CreateAsync()
     {

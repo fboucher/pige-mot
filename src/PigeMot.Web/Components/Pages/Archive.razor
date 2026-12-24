@@ -1,0 +1,72 @@
+@page "/archives"
+@rendermode ConnectedOnly
+@inject GameService Game
+@inject ILogger<Archive> Logger
+
+<PageTitle>Archives - Pige-Mot</PageTitle>
+
+<section class="card">
+    <h1>Archives</h1>
+
+    @if (unavailable)
+    {
+        <p class="message error" role="alert">Le jeu est temporairement indisponible. Réessayez dans quelques instants.</p>
+        <button type="button" class="primary" @onclick="LoadAsync">Réessayer</button>
+    }
+    else if (days is null)
+    {
+        <p>Chargement...</p>
+    }
+    else if (days.Count == 0)
+    {
+        <p class="message">Il n'y a pas encore de mots passés. Revenez demain !</p>
+    }
+    else
+    {
+        <p>@Summary</p>
+        @foreach (var month in days.GroupBy(day => (day.Date.Year, day.Date.Month)))
+        {
+            <h2>@month.First().Date.ToString("MMMM yyyy", French.Culture)</h2>
+            <div class="days">
+                @foreach (var day in month)
+                {
+                    <a class="day @(day.Word is null ? "" : "done")" href="@($"/archives/{day.Date:yyyy-MM-dd}")">
+                        <span>@day.Date.ToString("dddd d MMMM", French.Culture)</span>
+                        <strong>@(day.Word is null ? "À jouer" : $"✓ {day.Word.ToUpper(French.Culture)}")</strong>
+                    </a>
+                }
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private List<ArchiveDay>? days;
+    private bool unavailable;
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationState { get; set; } = default!;
+
+    private string Summary => days!.Count(day => day.Word is null) switch
+    {
+        0 => "Vous avez trouvé tous les mots passés. Bravo !",
+        1 => "Il reste 1 mot à trouver.",
+        var missed => $"Il reste {missed} mots à trouver.",
+    };
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            days = await Game.GetArchiveAsync((await AuthenticationState).User.GetUserId());
+            unavailable = false;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Logger.LogError(ex, "The archive could not reach the database.");
+            unavailable = true;
+        }
+    }
+}

@@ -6,8 +6,10 @@ namespace PigeMot.Web.Game;
 /// </summary>
 public class ImageStore
 {
-    public const int MaxBytes = 5 * 1024 * 1024;
+    /// <summary>Largest upload. Pictures are much smaller once stored.</summary>
+    public const int MaxBytes = 15 * 1024 * 1024;
 
+    // Pictures are stored as WebP. The other types are from before they were converted.
     private static readonly Dictionary<string, string> ContentTypes = new()
     {
         [".jpg"] = "image/jpeg",
@@ -25,29 +27,14 @@ public class ImageStore
 
     public static string Url(Guid id) => $"/images/{id}";
 
-    /// <summary>Recognizes an image from its first bytes. Returns null for anything else.</summary>
-    public static string? DetectExtension(ReadOnlySpan<byte> content)
-    {
-        if (content.StartsWith<byte>([0xFF, 0xD8, 0xFF]))
-        {
-            return ".jpg";
-        }
-        if (content.StartsWith<byte>([0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]))
-        {
-            return ".png";
-        }
-        if (content.Length >= 12 && content.StartsWith("RIFF"u8) && content[8..].StartsWith("WEBP"u8))
-        {
-            return ".webp";
-        }
-        return null;
-    }
+    /// <summary>Recognizes a JPEG, PNG or WebP image from its first bytes.</summary>
+    public static bool IsSupported(ReadOnlySpan<byte> content) =>
+        content.StartsWith<byte>([0xFF, 0xD8, 0xFF])
+        || content.StartsWith<byte>([0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A])
+        || (content.Length >= 12 && content.StartsWith("RIFF"u8) && content[8..].StartsWith("WEBP"u8));
 
-    public async Task SaveAsync(Guid id, byte[] content)
-    {
-        var extension = DetectExtension(content) ?? throw new ArgumentException("Not a supported image.", nameof(content));
-        await File.WriteAllBytesAsync(PathOf(id, extension), content);
-    }
+    /// <summary>Stores a picture made by <see cref="ImageProcessor"/>.</summary>
+    public Task SaveAsync(Guid id, byte[] webp) => File.WriteAllBytesAsync(PathOf(id, ".webp"), webp);
 
     public (string Path, string ContentType)? Find(Guid id)
     {

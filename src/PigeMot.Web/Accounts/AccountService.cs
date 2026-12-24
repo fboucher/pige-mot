@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using PigeMot.Web.Data;
 using PigeMot.Web.Game;
@@ -8,7 +10,7 @@ using PigeMot.Web.Game;
 namespace PigeMot.Web.Accounts;
 
 /// <summary>Creates accounts and checks passwords. The messages it returns are shown to the admin.</summary>
-public class AccountService(DataApiClient dataApi, IPasswordHasher<User> hasher, IOptions<CoinOptions> coins)
+public class AccountService(DataApiClient dataApi, IPasswordHasher<User> hasher, IOptions<CoinOptions> coins, IMemoryCache cache)
 {
     public const int MinPasswordLength = 8;
     public const int MaxUsernameLength = 40;
@@ -24,9 +26,9 @@ public class AccountService(DataApiClient dataApi, IPasswordHasher<User> hasher,
         {
             return $"Le nom d'utilisateur doit avoir de 1 à {MaxUsernameLength} caractères.";
         }
-        if (password.Length < MinPasswordLength)
+        if (CheckLength(password) is { } passwordError)
         {
-            return $"Le mot de passe doit avoir au moins {MinPasswordLength} caractères.";
+            return passwordError;
         }
         if (role is not (Roles.Player or Roles.Admin))
         {
@@ -54,14 +56,40 @@ public class AccountService(DataApiClient dataApi, IPasswordHasher<User> hasher,
         {
             return null;
         }
-        return new(new ClaimsIdentity(
-            [
-                new(ClaimTypes.NameIdentifier, user.Id.ToString()),
-                new(ClaimTypes.Name, user.Username),
-                new(ClaimTypes.Role, user.Role),
-            ],
-            CookieAuthenticationDefaults.AuthenticationScheme));
+        return CreatePrincipal(user);
     }
+
+    /// <summary>
+    /// Sets a new password, signs the user out everywhere and returns null, or returns the reason
+    /// why it was refused. Progress and coins do not change.
+    /// </summary>
+    public async Task<string?> ResetPasswordAsync(Guid userId, string password)
+    {
+        if (CheckLength(password) is { } error)
+        {
+            return error;
+        }
+        if (await dataApi.GetUserAsync(userId) is not { } user)
+        {
+            return "Ce compte n'existe plus.";
+        }
+        await dataApi.UpdatePasswordAsync(userId, hasher.HashPassword(user, password), user.SessionVersion + 1);
+        cache.Remove(SessionValidator.CacheKey(userId));
+        return null;
+    }
+
+    private static ClaimsPrincipal CreatePrincipal(User user) => new(new ClaimsIdentity(
+        [
+            new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new(ClaimTypes.Name, user.Username),
+            new(ClaimTypes.Role, user.Role),
+            new(UserClaims.SessionVersion, user.SessionVersion.ToString(CultureInfo.InvariantCulture)),
+        ],
+        CookieAuthenticationDefaults.AuthenticationScheme));
+
+    private static string? CheckLength(string password) => password.Length < MinPasswordLength
+        ? $"Le mot de passe doit avoir au moins {MinPasswordLength} caractères."
+        : null;
 
     private static string NormalizeName(string username) => username.Trim().Normalize().ToUpperInvariant();
 }

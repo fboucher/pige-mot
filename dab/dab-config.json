@@ -30,7 +30,16 @@
           "role": "anonymous",
           "actions": [
             "create",
-            "read"
+            "read",
+            {
+              "action": "update",
+              "fields": {
+                "include": [
+                  "password_hash",
+                  "session_version"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -46,6 +55,7 @@
           "actions": [
             "create",
             "read",
+            "update",
             "delete"
           ]
         }
@@ -61,7 +71,9 @@
           "role": "anonymous",
           "actions": [
             "create",
-            "read"
+            "read",
+            "update",
+            "delete"
           ]
         }
       ]

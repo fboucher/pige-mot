@@ -7,6 +7,8 @@ namespace PigeMot.Web.Data;
 /// <summary>Reads and writes data through Data API Builder's REST endpoint.</summary>
 public class DataApiClient(HttpClient http)
 {
+    public Uri? BaseAddress => http.BaseAddress;
+
     // More than twenty years of daily puzzles. Data API Builder returns 100 rows when no limit is given.
     private const int ListLimit = 10000;
 
@@ -183,10 +185,8 @@ public class DataApiClient(HttpClient http)
     private async Task<List<T>> GetAsync<T>(string url)
     {
         using var response = await http.GetAsync(url);
-        if (response.StatusCode == HttpStatusCode.NotFound)
-        {
-            return [];
-        }
+        // Data API Builder answers 200 with an empty list when no row matches, even for a key.
+        // A 404 means that it does not know the table: it is not the data service of the game.
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<ListResponse<T>>(Json))?.Value ?? [];
     }

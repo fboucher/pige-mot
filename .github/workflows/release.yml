@@ -38,6 +38,9 @@ jobs:
           - image: fboucher/pige-mot-dab
             context: .
             file: dab/Dockerfile
+          - image: fboucher/pige-mot-migrate
+            context: .
+            file: db/Dockerfile
           - image: fboucher/pige-mot-backup
             context: backup
             file: backup/Dockerfile

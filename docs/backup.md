@@ -1,6 +1,6 @@
 # Backups and Restore
 
-Pige-Mot stores all game progress for `simple-user` in PostgreSQL (`db-data` volume) and puzzle images in the `images` volume. The `backup` service defined in `compose.backup.yaml` automatically backs up both on a schedule.
+Pige-Mot stores all game progress for `simple-user` in PostgreSQL (`db-data` volume) and puzzle images in the `images` volume. The `backup` service of the [server files](../deploy) automatically backs up both on a schedule.
 
 > **Important:** The `keys` volume (session signing keys, when present) is intentionally **not** backed up.
 
@@ -52,11 +52,7 @@ BACKUP_ALERT_URL=
 
 If `BACKUP_DIR` is missing or empty, Docker Compose refuses to start with an error.
 
-### Start the stack with backups enabled
-
-```bash
-docker compose -f compose.yaml -f compose.backup.yaml up -d --build
-```
+The backups start with the game: see [deploy.md](deploy.md). Run the commands below in the directory of `compose.yaml` on the server.
 
 The `backup` service:
 - Uses PostgreSQL 18 `pg_dump` to match the `db` server and dumps the entire `pigemot` database (without hardcoding table names).
@@ -71,11 +67,11 @@ Failures are surfaced in three ways:
 
 1. **Container logs**: Every run and any failure is logged with a timestamp:
    ```bash
-   docker compose -f compose.yaml -f compose.backup.yaml logs backup
+   docker compose logs backup
    ```
 2. **Container healthcheck**: The `backup` container becomes `unhealthy` if the last successful backup is older than `BACKUP_MAX_AGE_HOURS` (default `26` hours), or if a backup fails before any successful backup exists:
    ```bash
-   docker compose -f compose.yaml -f compose.backup.yaml ps backup
+   docker compose ps backup
    ```
 3. **Optional webhook (`BACKUP_ALERT_URL`)**: When set, the script sends an HTTP `POST` with a plain-text failure summary (without secrets). The `backup` service attaches to both `backend` (to reach PostgreSQL) and `frontend` (for outbound internet access).
 
@@ -84,13 +80,13 @@ Failures are surfaced in three ways:
 Run a backup immediately at any time while the stack is running:
 
 ```bash
-docker compose -f compose.yaml -f compose.backup.yaml exec backup backup-now
+docker compose exec backup backup-now
 ```
 
 Check the created folder in `BACKUP_DIR`:
 
 ```bash
-ls -la "$BACKUP_DIR"
+ls -la /mnt/backups/pige-mot
 ```
 
 Each completed backup directory contains:
@@ -100,48 +96,51 @@ Each completed backup directory contains:
 
 ## 4. Restore
 
-Use `backup/restore.sh` with the path to a completed backup directory:
+Stop everything that uses the database or the images:
 
 ```bash
-./backup/restore.sh /mnt/backups/pige-mot/pigemot-backup-YYYYMMDDTHHMMSSZ
+docker compose stop app dab backup
 ```
 
-What the script does:
-1. Validates `images.tar.gz` before stopping anything.
-2. Prints the Compose project name, database name (`pigemot`), images volume, and backup path, then **stops and asks you to type `pigemot` to confirm**.
-3. Stops all services in the Compose project so `app`, `dab`, and any migration service are not running.
-4. Starts **only** `db` and waits for it to be healthy.
-5. Validates `db.dump` with PostgreSQL 18 `pg_restore --list`.
-6. Terminates any active connections, drops and recreates an empty `pigemot` database, and restores `db.dump` into it before `app`, `dab`, or any migrations run against it (works whether the schema comes from `db/init` or `db/migrations`).
-7. Replaces the contents of the `images` volume and restores ownership to the app user (`APP_UID`, `1654:1654` by default) so the app can continue reading and writing images.
-8. Starts all services back up and waits until they are healthy.
+List the backups:
 
-## 5. Testing a Restore Safely
+```bash
+docker compose run --rm restore
+```
 
-You should periodically test restoring a backup into an **isolated** Compose project so you never touch live data:
+Restore one of them. The command checks both files, then **asks you to type `pigemot` to confirm**:
 
-1. Clone the repository into a separate temporary folder (do not run this in your production folder).
-2. Create a `.env` file with a distinct project name and port:
-   ```dotenv
-   COMPOSE_PROJECT_NAME=pigemot-restore-test
-   POSTGRES_PASSWORD=TestRestorePassword123
-   APP_PORT=8091
-   BACKUP_DIR=/mnt/backups/pige-mot
-   ```
-3. Verify the isolated project name before running any Docker command:
+```bash
+docker compose run --rm restore pigemot-backup-YYYYMMDDTHHMMSSZ
+```
+
+Start the game again. Database scripts newer than the backup run by themselves:
+
+```bash
+docker compose up -d
+```
+
+The restore:
+- Refuses to run while `app` or `dab` is running.
+- Restores the dump into a new database first, and replaces the live one only if that worked.
+- Replaces the contents of the `images` volume and gives them to the app user (`1654:1654`).
+
+## 5. Test a restore safely
+
+Test a backup from time to time in a **separate** Compose project. `-p` gives it its own volumes, so the live data is not touched. Do not start the whole test project: it would compete with the live game for its port or its Traefik router.
+
+1. Restore into the test project. Before you confirm, check that the message says `Compose project : pigemot-restore-test`:
    ```bash
-   docker compose -f compose.yaml -f compose.backup.yaml config | head -n 5
+   docker compose -p pigemot-restore-test run --rm restore pigemot-backup-YYYYMMDDTHHMMSSZ
    ```
-   Confirm the first line is `name: pigemot-restore-test`.
-4. Run the restore script against the backup you want to verify:
+2. Check the scripts that the database has seen, and the images:
    ```bash
-   ./backup/restore.sh /mnt/backups/pige-mot/pigemot-backup-YYYYMMDDTHHMMSSZ
+   docker compose -p pigemot-restore-test exec db psql -U pigemot -c 'SELECT * FROM schema_migrations'
    ```
-5. Open `http://localhost:8091` and verify the app loads and shows the expected data, and check the images volume:
    ```bash
-   docker compose -f compose.yaml -f compose.backup.yaml exec app ls -la /data/images
+   docker compose -p pigemot-restore-test run --rm --entrypoint ls restore -la /data/images
    ```
-6. Clean up the test project and its volumes when done:
+3. Delete the test project and its volumes. Keep the `-p` part: without it, this command deletes the live data.
    ```bash
-   docker compose -f compose.yaml -f compose.backup.yaml down -v
+   docker compose -p pigemot-restore-test down -v
    ```

@@ -1,6 +1,27 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 
-@Body
+<header class="top-bar">
+    <a class="brand" href="/">Pige-Mot</a>
+    <AuthorizeView>
+        <Authorized>
+            <nav>
+                @if (context.User.IsInRole(Roles.Admin))
+                {
+                    <a href="/admin/mots">Mots</a>
+                    <a href="/admin/utilisateurs">Utilisateurs</a>
+                }
+                <form method="post" action="/deconnexion">
+                    <AntiforgeryToken />
+                    <button type="submit" class="link">Se déconnecter</button>
+                </form>
+            </nav>
+        </Authorized>
+    </AuthorizeView>
+</header>
+
+<main>
+    @Body
+</main>
 
 <div id="blazor-error-ui" data-nosnippet>
     Une erreur s'est produite.

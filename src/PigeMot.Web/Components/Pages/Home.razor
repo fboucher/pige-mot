@@ -1,27 +1,217 @@
 @page "/"
-@using PigeMot.Web.Data
-@inject DataApiClient DataApi
+@rendermode ConnectedOnly
+@implements IDisposable
+@inject GameService Game
+@inject GameCalendar Calendar
 @inject ILogger<Home> Logger
 
 <PageTitle>Pige-Mot</PageTitle>
 
-<h1>Pige-Mot</h1>
+<section class="game">
+    <div class="status">
+        <h1>Le mot du jour</h1>
+        @if (coins is not null)
+        {
+            <span class="coins" aria-label="@coins pièces"><span aria-hidden="true">🪙</span> @coins</span>
+        }
+    </div>
 
-<p>@message</p>
+    @if (newDay)
+    {
+        <button type="button" class="primary" @onclick="LoadAsync">Un nouveau mot est arrivé. Jouer !</button>
+    }
+
+    @if (unavailable)
+    {
+        <p class="message error" role="alert">Le jeu est temporairement indisponible. Réessayez dans quelques instants.</p>
+        <button type="button" class="primary" @onclick="LoadAsync">Réessayer</button>
+    }
+    else if (!loaded)
+    {
+        <p>Chargement...</p>
+    }
+    else if (puzzle is null)
+    {
+        <p class="message">Il n'y a pas de mot aujourd'hui. Revenez demain !</p>
+    }
+
+    @if (puzzle is not null)
+    {
+        <div class="board">
+            <div class="pictures">
+                @foreach (var (id, number) in puzzle.ImageIds.Select((id, i) => (id, i + 1)))
+                {
+                    <img @key="id" src="@ImageStore.Url(id)" alt="Image @number" />
+                }
+            </div>
+
+            <div class="play">
+                @if (puzzle.Word is not null)
+                {
+                    <div class="solved" role="status">
+                        <p>Bravo ! Le mot était</p>
+                        <p class="word">@puzzle.Word.ToUpper(French)</p>
+                        <p>Un nouveau mot arrive à minuit. À demain !</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="slots @(wrong ? "wrong" : "")">
+                        @for (var i = 0; i < slots.Length; i++)
+                        {
+                            var slot = i;
+                            <button type="button" class="slot" disabled="@(slots[slot] is null)" @onclick="() => TakeBack(slot)"
+                                    aria-label="@(slots[slot] is { } used ? $"Retirer la lettre {puzzle.Tiles[used]}" : "Case vide")">
+                                @(slots[slot] is { } tile ? puzzle.Tiles[tile] : "")
+                            </button>
+                        }
+                    </div>
+
+                    <p class="hint" role="status">@(wrong ? "Ce n'est pas le bon mot. Touchez une lettre pour la retirer." : "")</p>
+
+                    <div class="tiles">
+                        @for (var i = 0; i < puzzle.Tiles.Length; i++)
+                        {
+                            var tile = i;
+                            <button type="button" class="tile" disabled="@slots.Contains(tile)" @onclick="() => PlaceAsync(tile)">
+                                @puzzle.Tiles[tile]
+                            </button>
+                        }
+                    </div>
+
+                    <button type="button" class="secondary" disabled="@slots.All(s => s is null)" @onclick="Clear">Tout effacer</button>
+                }
+            </div>
+        </div>
+    }
+</section>
 
 @code {
-    private string? message;
+    private static readonly System.Globalization.CultureInfo French = new("fr-CA");
+
+    private readonly CancellationTokenSource closed = new();
+    private Guid userId;
+    private PuzzleView? puzzle;
+    private int? coins;
+    private DateOnly loadedDate;
+    private bool loaded, unavailable, newDay, wrong, checking;
+
+    // The index of the tile placed in each slot, or null.
+    private int?[] slots = [];
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationState { get; set; } = default!;
 
     protected override async Task OnInitializedAsync()
     {
+        userId = (await AuthenticationState).User.GetUserId();
+        await LoadAsync();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _ = WatchForNewDayAsync();
+        }
+    }
+
+    private Task LoadAsync() => RunAsync(async () =>
+    {
+        loadedDate = Calendar.Today;
+        puzzle = await Game.GetTodayAsync(userId);
+        coins = await Game.GetCoinsAsync(userId);
+        newDay = false;
+        loaded = true;
+        Clear();
+    });
+
+    private async Task PlaceAsync(int tile)
+    {
+        var free = Array.IndexOf(slots, null);
+        // Taps can arrive late, after the tile was used or while an answer is being checked.
+        if (free < 0 || checking || slots.Contains(tile))
+        {
+            return;
+        }
+        slots[free] = tile;
+        wrong = false;
+        if (slots.Contains(null))
+        {
+            return;
+        }
+
+        checking = true;
+        await RunAsync(async () =>
+        {
+            var answer = string.Concat(slots.Select(s => puzzle!.Tiles[s!.Value]));
+            var solved = await Game.TrySolveAsync(userId, puzzle!.Id, answer);
+            wrong = solved is null;
+            if (solved is not null)
+            {
+                puzzle = solved;
+                coins = await Game.GetCoinsAsync(userId);
+            }
+        });
+        checking = false;
+    }
+
+    private void TakeBack(int slot)
+    {
+        if (!checking)
+        {
+            slots[slot] = null;
+            wrong = false;
+        }
+    }
+
+    private void Clear()
+    {
+        if (!checking)
+        {
+            slots = new int?[puzzle?.LetterCount ?? 0];
+            wrong = false;
+        }
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
         try
         {
-            message = await DataApi.GetAppInfoAsync("welcome");
+            await action();
+            unavailable = false;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            Logger.LogError(ex, "Could not read from Data API Builder.");
-            message = "Le jeu est temporairement indisponible. Réessayez dans quelques instants.";
+            Logger.LogError(ex, "The game could not reach the database.");
+            unavailable = true;
         }
+    }
+
+    /// <summary>A tablet can stay on this page overnight, so offer the new word when midnight passes.</summary>
+    private async Task WatchForNewDayAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(closed.Token))
+            {
+                if (!newDay && loadedDate != Calendar.Today)
+                {
+                    newDay = true;
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The player left the page.
+        }
+    }
+
+    public void Dispose()
+    {
+        closed.Cancel();
+        closed.Dispose();
     }
 }

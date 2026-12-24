@@ -9,7 +9,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app
 COPY --from=build /out .
 # New named volumes copy this ownership, so the non-root user can write to them.
-RUN mkdir -p /data/images && chown -R $APP_UID /data
+RUN mkdir -p /data/images /data/keys && chown -R $APP_UID /data
 USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "PigeMot.Web.dll"]

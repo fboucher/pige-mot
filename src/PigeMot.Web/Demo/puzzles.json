@@ -1,0 +1,65 @@
+[
+  {
+    "word": "Glace",
+    "images": [
+      "1-1.webp",
+      "1-2.webp",
+      "1-3.webp",
+      "1-4.webp"
+    ]
+  },
+  {
+    "word": "Carte",
+    "images": [
+      "2-1.webp",
+      "2-2.webp",
+      "2-3.webp",
+      "2-4.webp"
+    ]
+  },
+  {
+    "word": "Cœur",
+    "images": [
+      "3-1.webp",
+      "3-2.webp",
+      "3-3.webp",
+      "3-4.webp"
+    ]
+  },
+  {
+    "word": "Souris",
+    "images": [
+      "4-1.webp",
+      "4-2.webp",
+      "4-3.webp",
+      "4-4.webp"
+    ]
+  },
+  {
+    "word": "Feu",
+    "images": [
+      "5-1.webp",
+      "5-2.webp",
+      "5-3.webp",
+      "5-4.webp"
+    ]
+  },
+  {
+    "word": "Étoile",
+    "images": [
+      "6-1.webp",
+      "6-2.webp",
+      "6-3.webp",
+      "6-4.webp"
+    ]
+  },
+  {
+    "word": "Avocat",
+    "images": [
+      "7-1.webp",
+      "7-2.webp",
+      "7-3.webp",
+      "7-4.webp"
+    ]
+  }
+]

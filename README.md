@@ -6,11 +6,13 @@ A French "4 Pics 1 Word" web game. See [SPEC.md](SPEC.md) for what it does and w
 
 You need Docker with Compose.
 
-1. Copy the example settings, then set a password in `.env`:
+1. Copy the example settings, then set the passwords in `.env`:
 
    ```bash
    cp .env.example .env
    ```
+
+   To try the game right away, also set `DEMO_PUZZLES=true`. An empty game then gets a week of demo words, starting today.
 
 2. Start everything:
 
@@ -18,7 +20,9 @@ You need Docker with Compose.
    docker compose up --build
    ```
 
-3. Open <http://localhost:8080>. The welcome message comes from the database.
+3. Open <http://localhost:8080> and sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD`.
+
+The admin creates the players in **Utilisateurs** and the words in **Mots**. There is one word per day, and the day changes at midnight in Montréal.
 
 ## How it fits together
 
@@ -26,8 +30,29 @@ You need Docker with Compose.
 | --- | --- | --- |
 | `app` | Blazor Web App (`src/PigeMot.Web`) | Your machine, on `APP_PORT` |
 | `dab` | Data API Builder, configured in `dab/dab-config.json` | Docker network only |
-| `db` | PostgreSQL, first set up by `db/init/*.sql` | Docker network only |
+| `migrate` | Applies the new scripts of `db/migrations`, then stops | Docker network only |
+| `db` | PostgreSQL | Docker network only |
 
-Data lives in two named volumes: `db-data` (database) and `images` (puzzle images, mounted at `/data/images`). They survive `docker compose down` and rebuilds. `docker compose down -v` deletes them, along with all progress.
+Data lives in three named volumes. They survive `docker compose down` and rebuilds. `docker compose down -v` deletes them, along with all progress.
 
-The scripts in `db/init` run only when the database volume is empty.
+| Volume | Content |
+| --- | --- |
+| `db-data` | Database: accounts, words, progress and coins |
+| `images` | Puzzle images |
+| `keys` | Keys that sign the session cookies. Without them, everyone has to sign in again. |
+
+## Change the database
+
+Add a numbered script to `db/migrations`. It runs once on each database, at the next `docker compose up --build`. Never edit a script that has already run. If the app needs a new table, add it to `dab/dab-config.json` too.
+
+## Run the tests
+
+With the .NET 11 SDK:
+
+```bash
+dotnet test
+```
+
+## Demo pictures
+
+The pictures in `src/PigeMot.Web/Demo` are drawn with [Noto Emoji](https://github.com/googlefonts/noto-emoji) by Google.

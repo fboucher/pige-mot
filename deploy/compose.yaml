@@ -1,7 +1,7 @@
-# Everything a server needs, with a .env next to it: the game, its backups and the
-# connection to Traefik. All images come from Docker Hub. See docs/deploy.md.
-# The compose.yaml at the root of the repository builds the same services from source:
-# a setting added there belongs here too.
+# Runs the game and its backups on a server, on the port APP_PORT.
+# The only other file it needs is .env. All images come from Docker Hub. See docs/deploy.md.
+# compose.traefik.yaml and the compose.yaml at the root of the repository hold the same
+# services: a setting added here belongs there too.
 name: pige-mot
 
 services:
@@ -23,21 +23,14 @@ services:
       Photos__ApiKey: ${PIXABAY_API_KEY:-}
       TrustedProxies: ${TRUSTED_PROXIES:-}
       Demo__SeedPuzzles: ${DEMO_PUZZLES:-false}
+    ports:
+      - "${APP_PORT:-8080}:8080"
     volumes:
       - images:/data/images
       - keys:/data/keys
     networks:
-      - proxy
       - frontend
       - backend
-    labels:
-      traefik.enable: "true"
-      traefik.docker.network: ${TRAEFIK_NETWORK:?Set TRAEFIK_NETWORK in .env to the Docker network of Traefik}
-      traefik.http.routers.pige-mot.rule: Host(`${APP_HOST:?Set APP_HOST in .env to the public host name}`)
-      traefik.http.routers.pige-mot.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
-      traefik.http.routers.pige-mot.tls: "true"
-      traefik.http.routers.pige-mot.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-}
-      traefik.http.services.pige-mot.loadbalancer.server.port: "8080"
     depends_on:
       dab:
         condition: service_healthy
@@ -145,10 +138,6 @@ services:
         condition: service_healthy
 
 networks:
-  # The network of the Traefik that already runs on the server.
-  proxy:
-    external: true
-    name: ${TRAEFIK_NETWORK}
   frontend:
   # No route to or from the outside: only the app can reach DAB and PostgreSQL.
   backend:

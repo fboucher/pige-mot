@@ -1,5 +1,5 @@
-# Builds and runs the game from source. A server uses deploy/compose.yaml instead:
-# a setting added here belongs there too.
+# Builds and runs the game from source. A server uses a file of the deploy directory
+# instead: a setting added here belongs in those files too.
 name: pige-mot
 
 services:

@@ -1,20 +1,35 @@
-# Deploy behind Traefik and Cloudflare
+# Deploy on a server
 
-A server needs two files in one directory: `compose.yaml` and `.env`. Everything else comes from Docker Hub.
+A server needs two files in one directory: `compose.yaml` and `.env`. Everything else comes from Docker Hub. There are two versions of the Compose file. Both run the game and its [backups](backup.md):
 
-[`deploy/compose.yaml`](../deploy/compose.yaml) runs the game and its [backups](backup.md), and connects the app to a Traefik that already runs on the server. Only the app joins Traefik's network. Data API Builder and PostgreSQL stay on their internal network, and no port is published.
+| File | The game is reached |
+| --- | --- |
+| [`deploy/compose.yaml`](../deploy/compose.yaml) | On a port of the server, `APP_PORT` |
+| [`deploy/compose.traefik.yaml`](../deploy/compose.traefik.yaml) | Through a Traefik that already runs on the server. No port is published |
+
+Data API Builder and PostgreSQL always stay on their internal network.
 
 ## 1. Files and settings
 
-On the server, create the directory and download the two files of the [release](https://github.com/fboucher/pige-mot/releases) to run:
+On the server, create the directory:
 
 ```bash
 mkdir pige-mot && cd pige-mot
 ```
 
+Download **one** of the two Compose files from the [release](https://github.com/fboucher/pige-mot/releases) to run. With Traefik:
+
+```bash
+curl -fsSL -o compose.yaml https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.0/deploy/compose.traefik.yaml
+```
+
+Without Traefik:
+
 ```bash
 curl -fsSL -o compose.yaml https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.0/deploy/compose.yaml
 ```
+
+Then download the example settings:
 
 ```bash
 curl -fsSL -o .env https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.0/.env.example
@@ -24,33 +39,47 @@ In `.env`, change the passwords, then set these values:
 
 ```dotenv
 PIGE_MOT_VERSION=0.3.0
-APP_HOST=pige-mot.example.com
-TRAEFIK_NETWORK=traefik
-TRUSTED_PROXIES=172.18.0.0/16,<Cloudflare's networks>
 # On a different disk than Docker. Create the directory first.
 BACKUP_DIR=/mnt/backups/pige-mot
+# With Traefik only:
+APP_HOST=pige-mot.example.com
+TRUSTED_PROXIES=172.18.0.0/16,<Cloudflare's networks>
 ```
 
-If they differ from the defaults, also set `TRAEFIK_ENTRYPOINT`, the HTTPS entry point of Traefik (`websecure`), and `TRAEFIK_CERTRESOLVER`, its certificate resolver (none).
+Behind Traefik, `TRUSTED_PROXIES` tells the app which addresses are proxies, so that it finds the player's real address behind them. List:
 
-`TRUSTED_PROXIES` tells the app which addresses are proxies, so that it finds the player's real address behind them. List:
-
-- the network of Traefik: `docker network inspect traefik --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}'`
+- the network of Traefik: `docker network inspect proxy --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}'`
 - the networks of Cloudflare, from <https://www.cloudflare.com/ips/>, IPv4 and IPv6
 
 Without it, everyone seems to come from Traefik's address. One attacker could then block sign-in for the player, and Google sign-in fails because the app does not know it is on HTTPS.
 
 ## 2. Traefik
 
-Traefik removes the forwarded headers of senders it does not trust. Give its HTTPS entry point the same Cloudflare networks, in its static configuration:
+`compose.traefik.yaml` expects:
+
+- an external Docker network named `proxy`, which Traefik is on
+- two entry points, `web` for HTTP and `websecure` for HTTPS
+- TLS turned on for the whole `websecure` entry point, because the router of the game covers both entry points and has no TLS setting of its own
+
+In the static configuration of Traefik, that is `http.tls`. Traefik also removes the forwarded headers of senders it does not trust, so give it the networks of Cloudflare:
 
 ```yaml
 entryPoints:
   websecure:
     address: ":443"
+    http:
+      tls: {}
     forwardedHeaders:
       trustedIPs:
         - <Cloudflare's networks>
+```
+
+If HTTPS answers "404 page not found" while HTTP works, `http.tls` is missing. If you cannot change Traefik, add these labels to the app instead:
+
+```yaml
+      - traefik.http.routers.pige-tls.rule=Host(`${APP_HOST}`)
+      - traefik.http.routers.pige-tls.entrypoints=websecure
+      - traefik.http.routers.pige-tls.tls=true
 ```
 
 With a Cloudflare Tunnel, `cloudflared` connects to Traefik instead of Cloudflare's servers. Trust the address or network of `cloudflared` in both places.
@@ -71,11 +100,13 @@ docker compose pull
 docker compose up -d
 ```
 
-To install an update, set the new number in `PIGE_MOT_VERSION`, download `compose.yaml` again from that release, then run the same two commands. Keep `.env`. All settings are there, so `compose.yaml` never needs an edit.
+To install an update, set the new number in `PIGE_MOT_VERSION`, download the same Compose file again from that release, then run the same two commands. Keep `.env`. The settings are there, not in `compose.yaml`.
 
 New database scripts run by themselves. Sessions and progress survive an update. The version at the bottom of the app shows which release is running.
 
 ## 5. Check
+
+Behind Traefik and Cloudflare:
 
 - The app opens over HTTPS from a phone that is not on the home network.
 - A word can be played, which shows that WebSockets work.

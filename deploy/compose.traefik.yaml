@@ -1,0 +1,159 @@
+# Runs the game and its backups on a server, behind a Traefik that already runs there.
+# The only other file it needs is .env. All images come from Docker Hub. See docs/deploy.md.
+# compose.yaml and the compose.yaml at the root of the repository hold the same
+# services: a setting added here belongs there too.
+name: pige-mot
+
+services:
+  app:
+    image: fboucher/pige-mot:${PIGE_MOT_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      DataApi__BaseUrl: http://dab:5000/api/
+      Admin__Username: ${ADMIN_USERNAME:?Set ADMIN_USERNAME in .env}
+      Admin__Password: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      Coins__Start: ${COINS_START:-200}
+      Coins__Solve: ${COINS_SOLVE:-10}
+      Coins__RevealLetter: ${COINS_REVEAL_LETTER:-30}
+      Coins__RemoveWrongLetters: ${COINS_REMOVE_WRONG_LETTERS:-40}
+      Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Suggestions__ApiKey: ${ANTHROPIC_API_KEY:-}
+      Suggestions__Model: ${ANTHROPIC_MODEL:-}
+      Photos__ApiKey: ${PIXABAY_API_KEY:-}
+      TrustedProxies: ${TRUSTED_PROXIES:-}
+      Demo__SeedPuzzles: ${DEMO_PUZZLES:-false}
+    volumes:
+      - images:/data/images
+      - keys:/data/keys
+    networks:
+      - proxy
+      - frontend
+      - backend
+    labels:
+      - traefik.enable=true
+      # The app is on several networks: this is the one that Traefik can reach.
+      - traefik.docker.network=proxy
+      - traefik.http.routers.pige.rule=Host(`${APP_HOST:?Set APP_HOST in .env to the public host name}`)
+      - traefik.http.routers.pige.entrypoints=web,websecure
+      - traefik.http.services.pige.loadbalancer.server.port=8080
+    depends_on:
+      dab:
+        condition: service_healthy
+
+  dab:
+    image: fboucher/pige-mot-dab:${PIGE_MOT_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      DATABASE_CONNECTION_STRING: "Host=db;Port=5432;Database=pigemot;Username=pigemot;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+    networks:
+      - backend
+    depends_on:
+      # DAB reads the table definitions when it starts, so the schema comes first.
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # The image has no curl or wget, so use bash's built-in TCP support.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5000 && printf 'GET / HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r line <&3 && [[ $$line == *' 200 '* ]]"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # Runs once per start, applies the new database scripts of the release, then exits.
+  migrate:
+    image: fboucher/pige-mot-migrate:${PIGE_MOT_VERSION:-latest}
+    environment:
+      PGHOST: db
+      PGDATABASE: pigemot
+      PGUSER: pigemot
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pigemot
+      POSTGRES_USER: pigemot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql
+    networks:
+      - backend
+    healthcheck:
+      # Checking over TCP avoids a false "ready" while the database is first created.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "pigemot", "-d", "pigemot"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  backup:
+    image: fboucher/pige-mot-backup:${PIGE_MOT_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-America/Montreal}
+      BACKUP_SCHEDULE: ${BACKUP_SCHEDULE:-0 3 * * *}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      BACKUP_MAX_AGE_HOURS: ${BACKUP_MAX_AGE_HOURS:-26}
+      BACKUP_ALERT_URL: ${BACKUP_ALERT_URL:-}
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: pigemot
+      PGUSER: pigemot
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - images:/data/images:ro
+      - ${BACKUP_DIR:?Set BACKUP_DIR in .env to a backup directory on a different disk}:/backups
+    networks:
+      - backend
+      - frontend
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck.sh"]
+      interval: 1m
+      timeout: 10s
+      retries: 1
+      start_period: 30s
+
+  # Starts only on request: docker compose run --rm restore <backup name>
+  restore:
+    image: fboucher/pige-mot-backup:${PIGE_MOT_VERSION:-latest}
+    profiles: [restore]
+    entrypoint: ["/usr/local/bin/restore.sh"]
+    environment:
+      PROJECT_NAME: ${COMPOSE_PROJECT_NAME:-pige-mot}
+      PGHOST: db
+      PGDATABASE: pigemot
+      PGUSER: pigemot
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - images:/data/images
+      - ${BACKUP_DIR:?Set BACKUP_DIR in .env to a backup directory on a different disk}:/backups:ro
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+
+networks:
+  # The network of the Traefik that already runs on the server.
+  proxy:
+    external: true
+  frontend:
+  # No route to or from the outside: only the app can reach DAB and PostgreSQL.
+  backend:
+    internal: true
+
+volumes:
+  db-data:
+  images:
+  # Keys that sign the session cookies. Losing them signs everyone out.
+  keys:

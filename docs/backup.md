@@ -1,6 +1,6 @@
 # Backups and Restore
 
-Pige-Mot stores all game progress for `simple-user` in PostgreSQL (`db-data` volume) and puzzle images in the `images` volume. The `backup` service of [`deploy/compose.yaml`](../deploy/compose.yaml) automatically backs up both on a schedule.
+Pige-Mot stores all game progress for `simple-user` in PostgreSQL (`db-data` volume) and puzzle images in the `images` volume. The `backup` service of the [server files](../deploy) automatically backs up both on a schedule.
 
 > **Important:** The `keys` volume (session signing keys, when present) is intentionally **not** backed up.
 
@@ -127,7 +127,7 @@ The restore:
 
 ## 5. Test a restore safely
 
-Test a backup from time to time in a **separate** Compose project. `-p` gives it its own volumes, so the live data is not touched. Do not start the whole test project: Traefik would see two copies of the game.
+Test a backup from time to time in a **separate** Compose project. `-p` gives it its own volumes, so the live data is not touched. Do not start the whole test project: it would compete with the live game for its port or its Traefik router.
 
 1. Restore into the test project. Before you confirm, check that the message says `Compose project : pigemot-restore-test`:
    ```bash

@@ -6,6 +6,9 @@
 # dotenv files
 .env
 
+# Images and keys when the app runs outside Docker
+.data/
+
 # User-specific files
 *.rsuser
 *.suo

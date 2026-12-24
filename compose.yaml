@@ -8,10 +8,16 @@ services:
     restart: unless-stopped
     environment:
       DataApi__BaseUrl: http://dab:5000/api/
+      Admin__Username: ${ADMIN_USERNAME:?Set ADMIN_USERNAME in .env}
+      Admin__Password: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      Coins__Start: ${COINS_START:-200}
+      Coins__Solve: ${COINS_SOLVE:-10}
+      Demo__SeedPuzzles: ${DEMO_PUZZLES:-false}
     ports:
       - "${APP_PORT:-8080}:8080"
     volumes:
       - images:/data/images
+      - keys:/data/keys
     networks:
       - frontend
       - backend
@@ -29,8 +35,9 @@ services:
     networks:
       - backend
     depends_on:
-      db:
-        condition: service_healthy
+      # DAB reads the table definitions when it starts, so the schema comes first.
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       # The image has no curl or wget, so use bash's built-in TCP support.
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5000 && printf 'GET / HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r line <&3 && [[ $$line == *' 200 '* ]]"]
@@ -38,6 +45,24 @@ services:
       timeout: 5s
       retries: 12
       start_period: 30s
+
+  # Runs once per start, applies the new scripts of db/migrations, then exits.
+  migrate:
+    image: postgres:18-alpine
+    entrypoint: ["sh", "/migrate.sh"]
+    environment:
+      PGHOST: db
+      PGDATABASE: pigemot
+      PGUSER: pigemot
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env and set POSTGRES_PASSWORD}
+    volumes:
+      - ./db/migrate.sh:/migrate.sh:ro
+      - ./db/migrations:/migrations:ro
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
 
   db:
     image: postgres:18-alpine
@@ -48,11 +73,10 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env and set POSTGRES_PASSWORD}
     volumes:
       - db-data:/var/lib/postgresql
-      - ./db/init:/docker-entrypoint-initdb.d:ro
     networks:
       - backend
     healthcheck:
-      # Checking over TCP avoids a false "ready" while the init scripts run.
+      # Checking over TCP avoids a false "ready" while the database is first created.
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "pigemot", "-d", "pigemot"]
       interval: 5s
       timeout: 5s
@@ -68,3 +92,5 @@ networks:
 volumes:
   db-data:
   images:
+  # Keys that sign the session cookies. Losing them signs everyone out.
+  keys:

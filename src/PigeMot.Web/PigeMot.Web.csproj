@@ -10,4 +10,10 @@
     <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
   </PropertyGroup>
 
+  <!-- Demo puzzles, read from disk at startup. They are never served as they are. -->
+  <ItemGroup>
+    <Content Update="Demo\puzzles.json" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Demo\*.webp" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,76 @@
+@page "/connexion"
+@attribute [AllowAnonymous]
+@using Microsoft.AspNetCore.Authentication
+@inject AccountService Accounts
+@inject NavigationManager Navigation
+@inject ILogger<Login> Logger
+
+<PageTitle>Connexion - Pige-Mot</PageTitle>
+
+<section class="card narrow">
+    <h1>Connexion</h1>
+    <EditForm Model="Input" FormName="login" OnSubmit="SignInAsync">
+        @if (error is not null)
+        {
+            <p class="message error" role="alert">@error</p>
+        }
+        <label>
+            Nom d'utilisateur
+            <InputText @bind-Value="Input!.Username" autocomplete="username" autocapitalize="none" spellcheck="false" required />
+        </label>
+        <label>
+            Mot de passe
+            <InputText @bind-Value="Input!.Password" type="password" autocomplete="current-password" required />
+        </label>
+        <button type="submit" class="primary">Se connecter</button>
+    </EditForm>
+</section>
+
+@code {
+    private string? error;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private LoginInput? Input { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    protected override void OnInitialized() => Input ??= new();
+
+    private async Task SignInAsync()
+    {
+        System.Security.Claims.ClaimsPrincipal? user;
+        try
+        {
+            user = await Accounts.CheckPasswordAsync(Input!.Username ?? "", Input.Password ?? "");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Logger.LogError(ex, "Could not check a password.");
+            error = "Le jeu est temporairement indisponible. Réessayez dans quelques instants.";
+            return;
+        }
+
+        if (user is null)
+        {
+            error = "Nom d'utilisateur ou mot de passe incorrect.";
+            return;
+        }
+
+        await HttpContext.SignInAsync(user, new AuthenticationProperties { IsPersistent = true });
+        Navigation.NavigateTo(IsLocal(ReturnUrl) ? ReturnUrl! : "/");
+    }
+
+    // Only a path of this site, so that a crafted link cannot send the player elsewhere.
+    private static bool IsLocal(string? url) =>
+        url is ['/', ..] && !url.StartsWith("//") && !url.Contains('\\') && !url.Any(char.IsControl);
+
+    private class LoginInput
+    {
+        public string? Username { get; set; }
+        public string? Password { get; set; }
+    }
+}

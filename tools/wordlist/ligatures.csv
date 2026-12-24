@@ -1,0 +1,41 @@
+# Reviewed classification of Lexique 3.83 nouns (3-8 tile letters) containing "oe" or "ae".
+# Columns: raw,display
+# Every kept word containing "oe" or "ae" must appear here; otherwise ExtractWordlist.cs fails.
+raw,display
+althaea,althæa
+boer,boer
+boeuf,bœuf
+caecum,cæcum
+caesium,cæsium
+choeur,chœur
+coenzyme,coenzyme
+coeur,cœur
+consoeur,consœur
+faena,faena
+foehn,foehn
+foetus,fœtus
+maestria,maestria
+maestro,maestro
+marae,marae
+minoen,minoen
+moelle,moelle
+moellon,moellon
+moeurs,mœurs
+naevus,nævus
+noeud,nœud
+oedipe,œdipe
+oedème,œdème
+oeil,œil
+oeillade,œillade
+oeillet,œillet
+oeillère,œillère
+oeuf,œuf
+oeuvre,œuvre
+paella,paella
+phoenix,phœnix
+poecile,poecile
+rancoeur,rancœur
+reggae,reggae
+soeur,sœur
+taenia,tænia
+voeu,vœu

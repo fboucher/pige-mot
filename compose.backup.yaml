@@ -1,0 +1,32 @@
+services:
+  backup:
+    build:
+      context: ./backup
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-America/Montreal}
+      BACKUP_SCHEDULE: ${BACKUP_SCHEDULE:-0 3 * * *}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      BACKUP_MAX_AGE_HOURS: ${BACKUP_MAX_AGE_HOURS:-26}
+      BACKUP_ALERT_URL: ${BACKUP_ALERT_URL:-}
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: pigemot
+      PGUSER: pigemot
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env and set POSTGRES_PASSWORD}
+    volumes:
+      - images:/data/images:ro
+      - ${BACKUP_DIR:?Set BACKUP_DIR in .env to a backup directory on a different disk}:/backups
+    networks:
+      - backend
+      - frontend
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck.sh"]
+      interval: 1m
+      timeout: 10s
+      retries: 1
+      start_period: 30s

@@ -1,0 +1,16 @@
+@* One search per picture, on the two stock photo sites. *@
+<ul class="searches">
+    @foreach (var term in Terms)
+    {
+        <li>
+            @term :
+            <a href="@($"https://www.pexels.com/search/{Uri.EscapeDataString(term)}/")" target="_blank" rel="noopener noreferrer">Pexels</a>
+            <a href="@($"https://pixabay.com/images/search/{Uri.EscapeDataString(term)}/")" target="_blank" rel="noopener noreferrer">Pixabay</a>
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string> Terms { get; set; } = [];
+}

@@ -22,9 +22,9 @@ You need Docker with Compose.
 
 3. Open <http://localhost:8080> and sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD`.
 
-The admin creates the players in **Utilisateurs** and the words in **Mots**. There is one word per day, and the day changes at midnight in Montréal. A warning appears when one of the next 14 days has no word. Missed days can be played from **Archives**.
+The admin creates the players in **Utilisateurs** and the words in **Mots**. **Idées** offers common words that have not been used yet. There is one word per day, and the day changes at midnight in Montréal. A warning appears when one of the next 14 days has no word. Missed days can be played from **Archives**.
 
-Other guides: [deploy](docs/deploy.md), [backups](docs/backup.md), [Google sign-in](docs/google.md).
+Other guides: [deploy](docs/deploy.md), [backups](docs/backup.md), [Google sign-in](docs/google.md), [puzzle suggestions](docs/suggestions.md).
 
 ## How it fits together
 
@@ -54,6 +54,10 @@ With the .NET 11 SDK:
 ```bash
 dotnet test
 ```
+
+## Word list
+
+The words of **Idées** come from [Lexique 3.83](https://www.lexique.org/), under the CC BY-SA 4.0 license. See [tools/wordlist](tools/wordlist/README.md).
 
 ## Demo pictures
 

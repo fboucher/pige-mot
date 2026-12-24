@@ -9,7 +9,7 @@ Repeatable .NET 11 single-file C# tooling that extracts candidate French nouns f
 | `ExtractWordlist.cs` | Single-file C# extractor (no NuGet packages) that downloads Lexique 3.83 into `.cache/`, records its SHA-256, and generates `candidates.csv`. |
 | `VerifyWordlist.cs` | Single-file C# automated check runner covering ligatures, accents, cedillas, length bounds, review preservation, exclusions, and determinism. |
 | `ligatures.csv` | Reviewed classification of all Lexique 3.83 candidate nouns containing `oe` or `ae`. |
-| `exclusions.txt` | Optional list of words to exclude (one per line; `#` comments ignored). Empty by default so nothing is removed silently. |
+| `exclusions.txt` | Optional list of words to exclude (one per line; `#` comments ignored). Holds slurs, vulgar and explicit words. |
 | `candidates.csv` | Extracted candidate list at the default threshold (5 per million), licensed under CC BY-SA 4.0. |
 | `source.sha256` | Recorded SHA-256 checksum of the downloaded `Lexique383.tsv`. |
 | `LICENSE-DATA.md` | Attribution, CC BY-SA 4.0 license link, and summary of changes made to Lexique 3.83. |

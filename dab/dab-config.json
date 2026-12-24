@@ -95,6 +95,23 @@
         }
       ]
     },
+    "WordIdea": {
+      "source": {
+        "object": "public.word_ideas",
+        "type": "table"
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        }
+      ]
+    },
     "SolvedPuzzle": {
       "source": {
         "object": "public.solved_puzzles",

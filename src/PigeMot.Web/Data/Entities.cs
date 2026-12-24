@@ -20,6 +20,18 @@ public record Puzzle(
     public IReadOnlyList<Guid> ImageIds => [Image1Id, Image2Id, Image3Id, Image4Id];
 }
 
+/// <summary>
+/// A word to turn into a puzzle, with a search term for each picture, or a rejected word.
+/// The word is in lower case, with its accents.
+/// </summary>
+public record WordIdea(Guid Id, string Word, bool Rejected, string Meanings, string Term1, string Term2, string Term3, string Term4)
+{
+    [JsonIgnore]
+    public IReadOnlyList<string> Terms => [Term1, Term2, Term3, Term4];
+
+    public static WordIdea Reject(string word) => new(Guid.NewGuid(), word, true, "", "", "", "", "");
+}
+
 public record SolvedPuzzle(Guid UserId, Guid PuzzleId, int CoinsEarned);
 
 /// <summary>A hint that was bought: the position of a revealed letter, or <see cref="WrongLetters"/>.</summary>

@@ -1,0 +1,42 @@
+@* The search terms saved with a suggested word, shown while the admin looks for its pictures. *@
+@inject DataApiClient DataApi
+@inject ILogger<PuzzleIdea> Logger
+
+@if (idea is not null)
+{
+    <div class="message">
+        <p>« @idea.Word » : @idea.Meanings</p>
+        <PhotoSearches Terms="idea.Terms" />
+    </div>
+}
+
+@code {
+    private WordIdea? idea;
+    private string? loaded;
+
+    [Parameter, EditorRequired]
+    public string? Word { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Word == loaded)
+        {
+            return;
+        }
+        loaded = Word;
+        idea = null;
+        if (string.IsNullOrWhiteSpace(Word))
+        {
+            return;
+        }
+        try
+        {
+            idea = await DataApi.GetWordIdeaAsync(Word) is { Meanings: not "" } found ? found : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            // The form works without the search terms.
+            Logger.LogWarning(ex, "Could not load the idea for a word.");
+        }
+    }
+}

@@ -51,6 +51,9 @@ builder.Services.AddSingleton<ImageStore>();
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<GameService>();
 builder.Services.AddScoped<PuzzleAdminService>();
+builder.Services.Configure<SuggestionOptions>(builder.Configuration.GetSection("Suggestions"));
+builder.Services.AddSingleton<PuzzleSuggester>();
+builder.Services.AddScoped<WordIdeaService>();
 
 var app = builder.Build();
 

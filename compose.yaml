@@ -16,6 +16,8 @@ services:
       Coins__RemoveWrongLetters: ${COINS_REMOVE_WRONG_LETTERS:-40}
       Google__ClientId: ${GOOGLE_CLIENT_ID:-}
       Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Suggestions__ApiKey: ${ANTHROPIC_API_KEY:-}
+      Suggestions__Model: ${ANTHROPIC_MODEL:-}
       TrustedProxies: ${TRUSTED_PROXIES:-}
       Demo__SeedPuzzles: ${DEMO_PUZZLES:-false}
     ports:

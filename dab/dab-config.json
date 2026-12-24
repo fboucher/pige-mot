@@ -30,7 +30,33 @@
           "role": "anonymous",
           "actions": [
             "create",
-            "read"
+            "read",
+            {
+              "action": "update",
+              "fields": {
+                "include": [
+                  "id",
+                "password_hash",
+                  "session_version"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "AllowedEmail": {
+      "source": {
+        "object": "public.allowed_emails",
+        "type": "table"
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "create",
+            "read",
+            "delete"
           ]
         }
       ]
@@ -46,6 +72,7 @@
           "actions": [
             "create",
             "read",
+            "update",
             "delete"
           ]
         }
@@ -61,7 +88,9 @@
           "role": "anonymous",
           "actions": [
             "create",
-            "read"
+            "read",
+            "update",
+            "delete"
           ]
         }
       ]
@@ -69,6 +98,21 @@
     "SolvedPuzzle": {
       "source": {
         "object": "public.solved_puzzles",
+        "type": "table"
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "create",
+            "read"
+          ]
+        }
+      ]
+    },
+    "Hint": {
+      "source": {
+        "object": "public.hints",
         "type": "table"
       },
       "permissions": [

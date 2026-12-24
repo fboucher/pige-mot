@@ -1,6 +1,5 @@
 @page "/admin/mots"
 @rendermode ConnectedOnly
-@inject PuzzleAdminService PuzzleAdmin
 @inject DataApiClient DataApi
 @inject GameCalendar Calendar
 @inject ILogger<Puzzles> Logger
@@ -10,155 +9,91 @@
 <section class="card">
     <h1>Mots</h1>
 
-    <h2>Créer un mot</h2>
-    <form @onsubmit="CreateAsync">
-        <div class="columns">
-            <label>
-                Mot, avec ses accents (@WordLetters.MinLength à @WordLetters.MaxLength lettres)
-                <input @bind="word" autocomplete="off" required maxlength="@WordLetters.MaxLength" />
-            </label>
-            <label>
-                Date
-                <input @bind="date" type="date" required />
-            </label>
-        </div>
-
-        <div class="columns">
-            @for (var i = 0; i < slots.Length; i++)
-            {
-                var slot = slots[i];
-                var number = i + 1;
-                <fieldset @key="slot">
-                    <legend>Image @number</legend>
-                    <label>
-                        Fichier (JPEG, PNG ou WebP, @(ImageStore.MaxBytes / 1024 / 1024) Mo au plus)
-                        <InputFile OnChange="e => slot.File = e.File" accept="image/jpeg,image/png,image/webp" />
-                    </label>
-                    <label>Source <input @bind="slot.Source" placeholder="Adresse de la page" /></label>
-                    <label>Auteur <input @bind="slot.Author" /></label>
-                    <label>Licence <input @bind="slot.LicenseNotes" /></label>
-                </fieldset>
-            }
-        </div>
-
-        <button type="submit" class="primary" disabled="@saving">@(saving ? "Enregistrement..." : "Créer")</button>
-    </form>
-
+    <LowStockWarning Today="today" Puzzles="upcoming" />
     @if (error is not null)
     {
         <p class="message error" role="alert">@error</p>
     }
-    @if (success is not null)
-    {
-        <p class="message success" role="status">@success</p>
-    }
+
+    <p><a class="button primary" href="/admin/mots/nouveau">Créer un mot</a></p>
 
     <h2>Mots prévus</h2>
     <table>
         <thead><tr><th>Date</th><th>Mot</th><th>Images</th></tr></thead>
         <tbody>
-            @foreach (var puzzle in puzzles)
+            @foreach (var row in schedule)
             {
-                <tr @key="puzzle.Id">
-                    <td>@puzzle.PlayDate.ToString("yyyy-MM-dd") @(puzzle.PlayDate == Calendar.Today ? "(aujourd'hui)" : "")</td>
-                    <td>@puzzle.Word</td>
-                    <td class="thumbnails">
-                        @foreach (var id in new[] { puzzle.Image1Id, puzzle.Image2Id, puzzle.Image3Id, puzzle.Image4Id })
-                        {
-                            <img src="@ImageStore.Url(id)" alt="" loading="lazy" />
-                        }
-                    </td>
-                </tr>
+                @if (row.Puzzle is { } puzzle)
+                {
+                    @PuzzleRow(puzzle)
+                }
+                else
+                {
+                    <tr @key="row.From" class="empty-days">
+                        <td>
+                            @French.LongDate(row.From)
+                            @if (row.To > row.From)
+                            {
+                                <text> au @French.LongDate(row.To)</text>
+                            }
+                        </td>
+                        <td>Aucun mot</td>
+                        <td><a href="@($"/admin/mots/nouveau?date={row.From:yyyy-MM-dd}")">Créer un mot</a></td>
+                    </tr>
+                }
             }
         </tbody>
     </table>
+
+    @if (past.Count > 0)
+    {
+        <h2>Mots passés</h2>
+        <table>
+            <thead><tr><th>Date</th><th>Mot</th><th>Images</th></tr></thead>
+            <tbody>
+                @foreach (var puzzle in past)
+                {
+                    @PuzzleRow(puzzle)
+                }
+            </tbody>
+        </table>
+    }
 </section>
 
 @code {
-    private const int ListedPuzzles = 60;
-
-    private string word = "";
-    private DateOnly date;
-    private ImageSlot[] slots = NewSlots();
+    private DateOnly today;
     private string? error;
-    private string? success;
-    private bool saving;
-    private List<Puzzle> puzzles = [];
+    private List<Puzzle>? upcoming;
+    private List<ScheduleRow> schedule = [];
+    private List<Puzzle> past = [];
 
-    protected override Task OnInitializedAsync()
+    private RenderFragment PuzzleRow(Puzzle puzzle) =>
+        @<tr @key="puzzle.Id">
+            <td>@French.LongDate(puzzle.PlayDate) @(puzzle.PlayDate == today ? "(aujourd'hui)" : "")</td>
+            <td><a href="@($"/admin/mots/{puzzle.Id}")">@puzzle.Word</a></td>
+            <td>
+                <span class="thumbnails">
+                    @foreach (var id in puzzle.ImageIds)
+                    {
+                        <img src="@ImageStore.Url(id)" alt="" loading="lazy" />
+                    }
+                </span>
+            </td>
+        </tr>;
+
+    protected override async Task OnInitializedAsync()
     {
-        date = Calendar.Today;
-        return RunAsync(LoadAsync);
-    }
-
-    private async Task LoadAsync()
-    {
-        puzzles = await DataApi.GetPuzzlesAsync(ListedPuzzles);
-        // Offer the day after the last scheduled word.
-        if (puzzles is [var last, ..] && last.PlayDate >= Calendar.Today)
-        {
-            date = last.PlayDate.AddDays(1);
-        }
-    }
-
-    private async Task CreateAsync()
-    {
-        saving = true;
-        error = success = null;
-        await RunAsync(async () =>
-        {
-            var images = new List<NewImage>();
-            for (var i = 0; i < slots.Length; i++)
-            {
-                if (slots[i].File is not { } file)
-                {
-                    error = $"Choisissez l'image {i + 1}.";
-                    return;
-                }
-                if (file.Size > ImageStore.MaxBytes)
-                {
-                    error = $"L'image {i + 1} est trop lourde ({ImageStore.MaxBytes / 1024 / 1024} Mo au plus).";
-                    return;
-                }
-                using var content = new MemoryStream();
-                await using var stream = file.OpenReadStream(ImageStore.MaxBytes);
-                await stream.CopyToAsync(content);
-                images.Add(new(content.ToArray(), slots[i].Source, slots[i].Author, slots[i].LicenseNotes));
-            }
-
-            error = await PuzzleAdmin.CreateAsync(word, date, images);
-            if (error is null)
-            {
-                success = $"Le mot « {word.Trim()} » est prévu pour le {date:yyyy-MM-dd}.";
-                word = "";
-                slots = NewSlots();
-                await LoadAsync();
-            }
-        });
-        saving = false;
-    }
-
-    private async Task RunAsync(Func<Task> action)
-    {
+        today = Calendar.Today;
         try
         {
-            await action();
+            upcoming = await DataApi.GetPuzzlesFromAsync(today);
+            schedule = Schedule.Build(today, upcoming);
+            past = await DataApi.GetPuzzlesBeforeAsync(today);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            Logger.LogError(ex, "The puzzles page could not load or save data.");
-            error = "L'enregistrement ou la lecture a échoué. Réessayez dans quelques instants.";
+            Logger.LogError(ex, "The puzzles page could not load its data.");
+            error = "La base de données ne répond pas. Réessayez dans quelques instants.";
         }
-    }
-
-    private static ImageSlot[] NewSlots() =>
-        [.. Enumerable.Range(0, PuzzleAdminService.ImageCount).Select(_ => new ImageSlot())];
-
-    private class ImageSlot
-    {
-        public IBrowserFile? File { get; set; }
-        public string Source { get; set; } = "";
-        public string Author { get; set; } = "";
-        public string LicenseNotes { get; set; } = "";
     }
 }

@@ -1,0 +1,228 @@
+@page "/admin/mots/nouveau"
+@page "/admin/mots/{Id:guid}"
+@rendermode ConnectedOnly
+@inject PuzzleAdminService PuzzleAdmin
+@inject DataApiClient DataApi
+@inject GameCalendar Calendar
+@inject NavigationManager Navigation
+@inject ILogger<PuzzleEdit> Logger
+
+<PageTitle>@Heading - Pige-Mot</PageTitle>
+
+<section class="card">
+    <h1>@Heading</h1>
+    <p><a href="/admin/mots">Retour à la liste des mots</a></p>
+
+    @if (ready)
+    {
+        <form @onsubmit="SaveAsync">
+            <div class="columns">
+                <label>
+                    Mot, avec ses accents (@WordLetters.MinLength à @WordLetters.MaxLength lettres)
+                    <input @bind="word" autocomplete="off" required maxlength="@WordLetters.MaxLength" />
+                </label>
+                <label>
+                    Date
+                    <input @bind="date" type="date" required />
+                </label>
+            </div>
+
+            <div class="columns">
+                @for (var i = 0; i < slots.Length; i++)
+                {
+                    var slot = slots[i];
+                    var number = i + 1;
+                    <fieldset @key="slot">
+                        <legend>Image @number</legend>
+                        @if (slot.CurrentId is { } current)
+                        {
+                            <img class="current" src="@ImageStore.Url(current)" alt="Image @number actuelle" />
+                        }
+                        <label>
+                            @(slot.CurrentId is null ? "Fichier" : "Remplacer par") (JPEG, PNG ou WebP, @(ImageStore.MaxBytes / 1024 / 1024) Mo au plus)
+                            <InputFile OnChange="e => slot.File = e.File" accept="image/jpeg,image/png,image/webp" />
+                        </label>
+                        <label>Source <input @bind="slot.Source" placeholder="Adresse de la page" /></label>
+                        <label>Auteur <input @bind="slot.Author" /></label>
+                        <label>Licence <input @bind="slot.LicenseNotes" /></label>
+                    </fieldset>
+                }
+            </div>
+
+            <button type="submit" class="primary" disabled="@saving">@(saving ? "Enregistrement..." : Id is null ? "Créer" : "Enregistrer")</button>
+        </form>
+    }
+
+    @if (error is not null)
+    {
+        <p class="message error" role="alert">@error</p>
+    }
+    @if (success is not null)
+    {
+        <p class="message success" role="status">@success</p>
+    }
+
+    @if (ready && Id is not null)
+    {
+        <h2>Supprimer</h2>
+        @if (confirmDelete)
+        {
+            <p>Supprimer ce mot et ses images ? Cette action est définitive.</p>
+            <div class="choices">
+                <button type="button" class="primary" disabled="@saving" @onclick="DeleteAsync">Oui, supprimer</button>
+                <button type="button" class="secondary" disabled="@saving" @onclick="() => confirmDelete = false">Non</button>
+            </div>
+        }
+        else
+        {
+            <button type="button" class="secondary" @onclick="() => confirmDelete = true">Supprimer ce mot</button>
+        }
+    }
+</section>
+
+@code {
+    private string word = "";
+    private DateOnly date;
+    private ImageSlot[] slots = NewSlots();
+    private string? error, success;
+    private bool ready, saving, confirmDelete;
+
+    /// <summary>The puzzle to change, or null to create one.</summary>
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "date")]
+    private string? RequestedDate { get; set; }
+
+    private string Heading => Id is null ? "Créer un mot" : "Modifier un mot";
+
+    protected override Task OnParametersSetAsync()
+    {
+        error = success = null;
+        ready = confirmDelete = false;
+        return RunAsync(LoadAsync);
+    }
+
+    private async Task LoadAsync()
+    {
+        if (Id is not { } id)
+        {
+            word = "";
+            slots = NewSlots();
+            date = DateOnly.TryParseExact(RequestedDate, "yyyy-MM-dd", out var requested) ? requested : await FindFreeDayAsync();
+            ready = true;
+            return;
+        }
+
+        if (await DataApi.GetPuzzleAsync(id) is not { } puzzle)
+        {
+            error = "Ce mot n'existe pas.";
+            return;
+        }
+        word = puzzle.Word;
+        date = puzzle.PlayDate;
+        var images = await Task.WhenAll(puzzle.ImageIds.Select(DataApi.GetImageAsync));
+        slots =
+        [
+            .. puzzle.ImageIds.Zip(images, (imageId, image) => new ImageSlot
+            {
+                CurrentId = imageId,
+                Source = image?.Source ?? "",
+                Author = image?.Author ?? "",
+                LicenseNotes = image?.LicenseNotes ?? "",
+            }),
+        ];
+        ready = true;
+    }
+
+    private async Task<DateOnly> FindFreeDayAsync()
+    {
+        var day = Calendar.Today;
+        foreach (var puzzle in await DataApi.GetPuzzlesFromAsync(day))
+        {
+            if (puzzle.PlayDate != day)
+            {
+                break;
+            }
+            day = day.AddDays(1);
+        }
+        return day;
+    }
+
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        success = null;
+        var inputs = new List<ImageInput>();
+        foreach (var (slot, number) in slots.Select((slot, i) => (slot, i + 1)))
+        {
+            if (slot.File?.Size > ImageStore.MaxBytes)
+            {
+                error = $"L'image {number} est trop lourde ({ImageStore.MaxBytes / 1024 / 1024} Mo au plus).";
+                return;
+            }
+            inputs.Add(new(await ReadAsync(slot.File), slot.Source, slot.Author, slot.LicenseNotes));
+        }
+
+        var saved = $"Le mot « {word.Trim()} » est prévu pour le {French.LongDate(date)}.";
+        error = Id is { } id
+            ? await PuzzleAdmin.UpdateAsync(id, word, date, inputs)
+            : await PuzzleAdmin.CreateAsync(word, date, inputs);
+        if (error is null)
+        {
+            // Shows the new pictures, or an empty form for the next word.
+            RequestedDate = null;
+            await LoadAsync();
+            success = saved;
+        }
+    });
+
+    private Task DeleteAsync() => RunAsync(async () =>
+    {
+        error = await PuzzleAdmin.DeleteAsync(Id!.Value);
+        confirmDelete = false;
+        if (error is null)
+        {
+            Navigation.NavigateTo("/admin/mots");
+        }
+    });
+
+    private static async Task<byte[]?> ReadAsync(IBrowserFile? file)
+    {
+        if (file is null)
+        {
+            return null;
+        }
+        using var content = new MemoryStream();
+        await using var stream = file.OpenReadStream(ImageStore.MaxBytes);
+        await stream.CopyToAsync(content);
+        return content.ToArray();
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        saving = true;
+        error = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+        {
+            Logger.LogError(ex, "The puzzle form could not load or save data.");
+            error = "L'enregistrement ou la lecture a échoué. Réessayez dans quelques instants.";
+        }
+        saving = false;
+    }
+
+    private static ImageSlot[] NewSlots() =>
+        [.. Enumerable.Range(0, PuzzleAdminService.ImageCount).Select(_ => new ImageSlot())];
+
+    private class ImageSlot
+    {
+        public Guid? CurrentId { get; init; }
+        public IBrowserFile? File { get; set; }
+        public string Source { get; set; } = "";
+        public string Author { get; set; } = "";
+        public string LicenseNotes { get; set; } = "";
+    }
+}

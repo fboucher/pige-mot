@@ -16,4 +16,20 @@ public static class LetterTiles
         RandomNumberGenerator.Shuffle<char>(tiles);
         return new string(tiles);
     }
+
+    /// <summary>
+    /// The index of the tile that belongs in each position of the answer. When a letter appears on
+    /// more tiles than needed, the first ones count as right, so every hint agrees on which are wrong.
+    /// </summary>
+    public static int[] FindAnswer(string tiles, string letters)
+    {
+        var answer = new int[letters.Length];
+        var remaining = tiles.ToCharArray();
+        for (var i = 0; i < letters.Length; i++)
+        {
+            answer[i] = Array.IndexOf(remaining, letters[i]);
+            remaining[answer[i]] = ' ';
+        }
+        return answer;
+    }
 }

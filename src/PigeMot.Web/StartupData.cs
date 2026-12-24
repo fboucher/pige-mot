@@ -36,7 +36,7 @@ public static class StartupData
 
     private static async Task SeedDemoPuzzlesAsync(IServiceProvider services)
     {
-        if ((await services.GetRequiredService<DataApiClient>().GetPuzzlesAsync(1)).Count > 0)
+        if (await services.GetRequiredService<DataApiClient>().AnyPuzzleExistsAsync())
         {
             return;
         }
@@ -47,7 +47,7 @@ public static class StartupData
         var date = services.GetRequiredService<GameCalendar>().Today;
         foreach (var puzzle in puzzles)
         {
-            var images = new List<NewImage>();
+            var images = new List<ImageInput>();
             foreach (var file in puzzle.Images)
             {
                 images.Add(new(

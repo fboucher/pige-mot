@@ -22,7 +22,9 @@ You need Docker with Compose.
 
 3. Open <http://localhost:8080> and sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD`.
 
-The admin creates the players in **Utilisateurs** and the words in **Mots**. There is one word per day, and the day changes at midnight in Montréal.
+The admin creates the players in **Utilisateurs** and the words in **Mots**. There is one word per day, and the day changes at midnight in Montréal. A warning appears when one of the next 14 days has no word. Missed days can be played from **Archives**.
+
+Other guides: [deploy](docs/deploy.md), [backups](docs/backup.md), [Google sign-in](docs/google.md).
 
 ## How it fits together
 
@@ -55,4 +57,4 @@ dotnet test
 
 ## Demo pictures
 
-The pictures in `src/PigeMot.Web/Demo` are drawn with [Noto Emoji](https://github.com/googlefonts/noto-emoji) by Google.
+The pictures in `src/PigeMot.Web/Demo` are drawn with [Noto Emoji](https://github.com/googlefonts/noto-emoji) by Google. They and the admin's uploads are resized with [SkiaSharp](https://github.com/mono/SkiaSharp) (MIT).

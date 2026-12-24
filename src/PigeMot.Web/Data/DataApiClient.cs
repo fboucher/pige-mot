@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
 
 namespace PigeMot.Web.Data;
@@ -6,6 +7,9 @@ namespace PigeMot.Web.Data;
 /// <summary>Reads and writes data through Data API Builder's REST endpoint.</summary>
 public class DataApiClient(HttpClient http)
 {
+    // More than twenty years of daily puzzles. Data API Builder returns 100 rows when no limit is given.
+    private const int ListLimit = 10000;
+
     // "Image1Id" must become "image1_id", which is what the built-in snake_case policy does.
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -25,17 +29,75 @@ public class DataApiClient(HttpClient http)
     /// <summary>Returns false when the username is already taken.</summary>
     public Task<bool> TryCreateUserAsync(User user) => TryCreateAsync("User", user);
 
+    /// <summary>Changes the password. A new session version makes the existing sessions invalid.</summary>
+    public Task UpdatePasswordAsync(Guid userId, string passwordHash, int sessionVersion) =>
+        UpdateAsync($"User/id/{userId}", new { PasswordHash = passwordHash, SessionVersion = sessionVersion });
+
+    public Task<List<AllowedEmail>> GetAllowedEmailsAsync() => GetAsync<AllowedEmail>($"AllowedEmail?$orderby=email&$first={ListLimit}");
+
+    public Task<AllowedEmail?> GetAllowedEmailAsync(string email) =>
+        GetOneAsync<AllowedEmail>($"AllowedEmail?$filter={Filter($"email eq {Quote(email)}")}");
+
+    /// <summary>Returns false when the email is already allowed.</summary>
+    public Task<bool> TryCreateAllowedEmailAsync(AllowedEmail email) => TryCreateAsync("AllowedEmail", email);
+
+    public Task DeleteAllowedEmailAsync(string email) => DeleteAsync($"AllowedEmail/email/{Uri.EscapeDataString(email)}");
+
+    public Task UpdateSessionVersionAsync(Guid userId, int sessionVersion) =>
+        UpdateAsync($"User/id/{userId}", new { SessionVersion = sessionVersion });
+
     public Task<Puzzle?> GetPuzzleAsync(Guid id) => GetOneAsync<Puzzle>($"Puzzle/id/{id}");
 
     // Data API Builder only accepts a full timestamp here, even for a date column.
     public Task<Puzzle?> GetPuzzleByDateAsync(DateOnly date) =>
         GetOneAsync<Puzzle>($"Puzzle?$filter={Filter($"play_date eq {date:yyyy-MM-dd}T00:00:00Z")}");
 
-    /// <summary>The most recent puzzles, starting with the last scheduled one.</summary>
-    public Task<List<Puzzle>> GetPuzzlesAsync(int count) => GetAsync<Puzzle>($"Puzzle?$orderby=play_date desc&$first={count}");
+    /// <summary>The puzzles from a day on, in the order they will be played.</summary>
+    public Task<List<Puzzle>> GetPuzzlesFromAsync(DateOnly date) =>
+        GetAsync<Puzzle>($"Puzzle?$filter={Filter($"play_date ge {date:yyyy-MM-dd}T00:00:00Z")}&$orderby=play_date&$first={ListLimit}");
+
+    /// <summary>The puzzles of the days before a date, most recent first.</summary>
+    public Task<List<Puzzle>> GetPuzzlesBeforeAsync(DateOnly date) =>
+        GetAsync<Puzzle>($"Puzzle?$filter={Filter($"play_date lt {date:yyyy-MM-dd}T00:00:00Z")}&$orderby=play_date desc&$first={ListLimit}");
+
+    public async Task<bool> AnyPuzzleExistsAsync() => await GetOneAsync<Puzzle>("Puzzle?$first=1") is not null;
 
     /// <summary>Returns false when the date already has a puzzle.</summary>
     public Task<bool> TryCreatePuzzleAsync(Puzzle puzzle) => TryCreateAsync("Puzzle", puzzle);
+
+    /// <summary>Returns false when the new date already has a puzzle.</summary>
+    public Task<bool> TryUpdatePuzzleAsync(Puzzle puzzle) => TryUpdateAsync($"Puzzle/id/{puzzle.Id}", new
+    {
+        puzzle.PlayDate, puzzle.Word, puzzle.Tiles, puzzle.Image1Id, puzzle.Image2Id, puzzle.Image3Id, puzzle.Image4Id,
+    });
+
+    /// <summary>Returns false when someone has solved the puzzle or bought a hint for it.</summary>
+    public async Task<bool> TryDeletePuzzleAsync(Guid id)
+    {
+        using var response = await http.DeleteAsync($"Puzzle/id/{id}");
+        if (response.StatusCode == HttpStatusCode.BadRequest)
+        {
+            return false;
+        }
+        if (response.StatusCode != HttpStatusCode.NotFound)
+        {
+            response.EnsureSuccessStatusCode();
+        }
+        return true;
+    }
+
+    /// <summary>True when someone has solved the puzzle or bought a hint for it.</summary>
+    public async Task<bool> HasProgressAsync(Guid puzzleId)
+    {
+        var filter = Filter($"puzzle_id eq {puzzleId}");
+        return await GetOneAsync<SolvedPuzzle>($"SolvedPuzzle?$filter={filter}&$first=1") is not null
+            || await GetOneAsync<Hint>($"Hint?$filter={filter}&$first=1") is not null;
+    }
+
+    public Task<Image?> GetImageAsync(Guid id) => GetOneAsync<Image>($"Image/id/{id}");
+
+    public Task UpdateImageAsync(Image image) =>
+        UpdateAsync($"Image/id/{image.Id}", new { image.Source, image.Author, image.LicenseNotes });
 
     public async Task CreateImageAsync(Image image)
     {
@@ -45,9 +107,12 @@ public class DataApiClient(HttpClient http)
         }
     }
 
-    public async Task DeleteImageAsync(Guid id)
+    public Task DeleteImageAsync(Guid id) => DeleteAsync($"Image/id/{id}");
+
+    /// <summary>Deletes a row. Does nothing when it is already gone.</summary>
+    private async Task DeleteAsync(string url)
     {
-        using var response = await http.DeleteAsync($"Image/id/{id}");
+        using var response = await http.DeleteAsync(url);
         if (response.StatusCode != HttpStatusCode.NotFound)
         {
             response.EnsureSuccessStatusCode();
@@ -57,8 +122,32 @@ public class DataApiClient(HttpClient http)
     public async Task<bool> IsSolvedAsync(Guid userId, Guid puzzleId) =>
         await GetOneAsync<SolvedPuzzle>($"SolvedPuzzle/user_id/{userId}/puzzle_id/{puzzleId}") is not null;
 
+    public Task<List<SolvedPuzzle>> GetSolvedAsync(Guid userId) =>
+        GetAsync<SolvedPuzzle>($"SolvedPuzzle?$filter={Filter($"user_id eq {userId}")}&$first={ListLimit}");
+
     /// <summary>Records a solved puzzle. Solving it again changes nothing.</summary>
     public Task SaveSolvedAsync(SolvedPuzzle solved) => TryCreateAsync("SolvedPuzzle", solved);
+
+    public Task<List<Hint>> GetHintsAsync(Guid userId, Guid puzzleId) =>
+        GetAsync<Hint>($"Hint?$filter={Filter($"user_id eq {userId} and puzzle_id eq {puzzleId}")}");
+
+    /// <summary>
+    /// Records a bought hint. Buying the same one again changes nothing.
+    /// Returns false when the database refuses it because the player does not have enough coins.
+    /// </summary>
+    public async Task<bool> TryBuyHintAsync(Hint hint)
+    {
+        using var response = await http.PostAsJsonAsync("Hint", hint, Json);
+        if (response.StatusCode == HttpStatusCode.BadRequest)
+        {
+            return false;
+        }
+        if (response.StatusCode != HttpStatusCode.Conflict)
+        {
+            response.EnsureSuccessStatusCode();
+        }
+        return true;
+    }
 
     public async Task<int> GetCoinsAsync(Guid userId) =>
         (await GetOneAsync<CoinBalance>($"CoinBalance/user_id/{userId}"))?.Coins ?? 0;
@@ -80,6 +169,29 @@ public class DataApiClient(HttpClient http)
     private async Task<bool> TryCreateAsync<T>(string entity, T row)
     {
         using var response = await http.PostAsJsonAsync(entity, row, Json);
+        if (response.StatusCode == HttpStatusCode.Conflict)
+        {
+            return false;
+        }
+        response.EnsureSuccessStatusCode();
+        return true;
+    }
+
+    private async Task UpdateAsync(string url, object changes)
+    {
+        if (!await TryUpdateAsync(url, changes))
+        {
+            throw new HttpRequestException("The change conflicts with another row.");
+        }
+    }
+
+    /// <summary>Changes an existing row. Returns false when another row has the same unique value.</summary>
+    private async Task<bool> TryUpdateAsync(string url, object changes)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Patch, url) { Content = JsonContent.Create(changes, options: Json) };
+        // Without this, Data API Builder creates the row when it does not exist.
+        request.Headers.IfMatch.Add(EntityTagHeaderValue.Any);
+        using var response = await http.SendAsync(request);
         if (response.StatusCode == HttpStatusCode.Conflict)
         {
             return false;

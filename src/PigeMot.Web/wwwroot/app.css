@@ -81,6 +81,17 @@ h2 {
     gap: 0.5rem;
 }
 
+main button.link {
+    min-height: 3rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 /* Forms and pages */
 
 .card {
@@ -156,13 +167,46 @@ button.primary, button.secondary, a.button {
     cursor: pointer;
 }
 
-button.secondary {
+button.secondary, a.button.secondary {
     background: transparent;
     color: var(--accent);
 }
 
 button.secondary:disabled {
     visibility: hidden;
+}
+
+.or {
+    margin: 0.75rem 0;
+    color: var(--muted);
+    text-align: center;
+}
+
+.card.narrow a.button {
+    width: 100%;
+}
+
+.choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.empty-days td {
+    color: var(--bad);
+}
+
+img.current {
+    width: 8rem;
+    aspect-ratio: 1;
+    border-radius: 0.5rem;
+    object-fit: cover;
+}
+
+.new-day {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 0.75rem;
 }
 
 .message {
@@ -205,6 +249,37 @@ th, td {
     object-fit: cover;
 }
 
+/* Archive */
+
+.days {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr));
+    gap: 0.75rem;
+}
+
+.day {
+    display: grid;
+    align-content: center;
+    min-height: 5rem;
+    padding: 0.75rem 1rem;
+    border: 2px solid var(--accent);
+    border-radius: 0.75rem;
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.day strong {
+    color: var(--accent);
+}
+
+.day.done {
+    border-color: var(--line);
+}
+
+.day.done strong {
+    color: var(--good);
+}
+
 /* Game. The pictures shrink with the height of the screen, so that everything fits without scrolling. */
 
 .game {
@@ -242,7 +317,7 @@ th, td {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0.5rem;
-    width: min(100%, max(16rem, 100dvh - 33rem));
+    width: min(100%, max(16rem, 100dvh - 37rem));
 }
 
 .pictures img {
@@ -317,8 +392,38 @@ th, td {
 .hint {
     min-height: 1.5rem;
     margin: 0;
-    color: var(--bad);
     text-align: center;
+}
+
+.hint.bad {
+    color: var(--bad);
+}
+
+.tile.removed {
+    visibility: hidden;
+}
+
+.slot.revealed {
+    border-style: solid;
+    border-color: var(--good);
+    color: var(--good);
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+}
+
+.actions button {
+    padding: 0.5rem 1rem;
+}
+
+.price {
+    margin-left: 0.5rem;
+    white-space: nowrap;
 }
 
 .solved {
@@ -373,4 +478,28 @@ th, td {
 
 .blazor-error-boundary::after {
     content: "Une erreur s'est produite.";
+}
+
+/* A phone: a header on one line, and hints side by side with their price below. */
+@media (max-width: 30rem) {
+    .top-bar, .top-bar nav {
+        gap: 0;
+        padding: 0 0.25rem;
+    }
+
+    .top-bar a, .top-bar button.link {
+        padding: 0 0.4rem;
+        font-size: 0.9rem;
+    }
+
+    .top-bar .brand {
+        font-size: 1.1rem;
+    }
+
+    .actions button {
+        flex: 1 1 9rem;
+        flex-direction: column;
+        font-size: 0.9rem;
+        line-height: 1.2;
+    }
 }

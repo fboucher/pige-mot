@@ -15,5 +15,10 @@
     <Content Update="Demo\puzzles.json" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Demo\*.webp" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="11.0.1" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+  </ItemGroup>
 
 </Project>

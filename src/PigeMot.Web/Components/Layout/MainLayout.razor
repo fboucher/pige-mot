@@ -5,6 +5,7 @@
     <AuthorizeView>
         <Authorized>
             <nav>
+                <a href="/archives">Archives</a>
                 @if (context.User.IsInRole(Roles.Admin))
                 {
                     <a href="/admin/mots">Mots</a>

@@ -88,6 +88,7 @@ With a Cloudflare Tunnel, `cloudflared` connects to Traefik instead of Cloudflar
 
 - Point the host name to the server or tunnel, with the proxy on.
 - Set the SSL/TLS mode to **Full (strict)**, or Full when Traefik uses its own certificate.
+- Turn on **Always Use HTTPS**, under SSL/TLS, Edge Certificates, so that nobody types a password over plain HTTP.
 - Leave **WebSockets** on, under Network. The game needs them.
 
 ## 4. Start and update

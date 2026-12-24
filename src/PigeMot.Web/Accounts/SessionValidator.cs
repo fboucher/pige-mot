@@ -44,4 +44,16 @@ public class SessionValidator(DataApiClient dataApi, IMemoryCache cache, ILogger
             await context.HttpContext.SignOutAsync();
         }
     }
+
+    public override Task RedirectToLogin(RedirectContext<CookieAuthenticationOptions> context)
+    {
+        context.RedirectUri = LocalUrl.WithoutHost(context.RedirectUri);
+        return base.RedirectToLogin(context);
+    }
+
+    public override Task RedirectToAccessDenied(RedirectContext<CookieAuthenticationOptions> context)
+    {
+        context.RedirectUri = LocalUrl.WithoutHost(context.RedirectUri);
+        return base.RedirectToAccessDenied(context);
+    }
 }

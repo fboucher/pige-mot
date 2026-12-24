@@ -15,7 +15,12 @@
     <Content Update="Demo\puzzles.json" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Demo\*.webp" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- Under its own license: see tools/wordlist/LICENSE-DATA.md. -->
   <ItemGroup>
+    <EmbeddedResource Include="..\..\tools\wordlist\candidates.csv" LogicalName="candidates.csv" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.25.0" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="11.0.1" />
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />

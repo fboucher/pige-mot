@@ -1,4 +1,47 @@
 # Words excluded from candidates.csv (one word per line).
 # Blank lines and lines starting with '#' are ignored.
 # Matching is case-insensitive against the display word, raw Lexique word, or tile form.
-# No words are excluded by default; add reviewed exclusions below after human review.
+# Words with an innocent everyday meaning stay in the list, because the admin reviews every puzzle.
+
+# Slurs
+boche
+nazi
+nègre
+négro
+pédé
+
+# Vulgar words and insults
+branleur
+chiotte
+con
+connard
+connasse
+connerie
+couille
+couillon
+cul
+emmerde
+enfoiré
+foutre
+merde
+merdier
+pétasse
+pisse
+putain
+pute
+salaud
+salopard
+salope
+
+# Explicit words
+baise
+bite
+nichon
+orgasme
+pénis
+porno
+sperme
+
+# Violence
+viol
+violeur

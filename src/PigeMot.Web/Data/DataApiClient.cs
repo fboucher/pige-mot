@@ -119,6 +119,22 @@ public class DataApiClient(HttpClient http)
         }
     }
 
+    public Task<List<Puzzle>> GetPuzzlesAsync() => GetAsync<Puzzle>($"Puzzle?$orderby=play_date&$first={ListLimit}");
+
+    /// <summary>The suggested and rejected words, oldest first.</summary>
+    public Task<List<WordIdea>> GetWordIdeasAsync() => GetAsync<WordIdea>($"WordIdea?$orderby=created_at,word&$first={ListLimit}");
+
+    public Task<WordIdea?> GetWordIdeaAsync(string word) =>
+        GetOneAsync<WordIdea>($"WordIdea?$filter={Filter($"word eq {Quote(word)}")}");
+
+    /// <summary>Returns false when the word is already suggested or rejected.</summary>
+    public Task<bool> TryCreateWordIdeaAsync(WordIdea idea) => TryCreateAsync("WordIdea", idea);
+
+    public Task UpdateWordIdeaAsync(Guid id, bool rejected) =>
+        UpdateAsync($"WordIdea/id/{id}", new { Rejected = rejected });
+
+    public Task DeleteWordIdeaAsync(Guid id) => DeleteAsync($"WordIdea/id/{id}");
+
     public async Task<bool> IsSolvedAsync(Guid userId, Guid puzzleId) =>
         await GetOneAsync<SolvedPuzzle>($"SolvedPuzzle/user_id/{userId}/puzzle_id/{puzzleId}") is not null;
 

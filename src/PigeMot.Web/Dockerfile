@@ -2,6 +2,7 @@ FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /source
 COPY src/PigeMot.Web/PigeMot.Web.csproj src/PigeMot.Web/
 RUN dotnet restore src/PigeMot.Web/PigeMot.Web.csproj
+COPY tools/wordlist/candidates.csv tools/wordlist/
 COPY src/PigeMot.Web/ src/PigeMot.Web/
 RUN dotnet publish src/PigeMot.Web/PigeMot.Web.csproj -c Release --no-restore -o /out
 

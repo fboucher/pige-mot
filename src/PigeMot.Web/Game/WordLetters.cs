@@ -16,8 +16,19 @@ public static class WordLetters
     /// </summary>
     public static bool TryConvert(string? word, [NotNullWhen(true)] out string? letters)
     {
+        letters = Fold(word);
+        if (letters?.Length is >= MinLength and <= MaxLength)
+        {
+            return true;
+        }
         letters = null;
-        var expanded = (word ?? "").Trim().ToUpperInvariant()
+        return false;
+    }
+
+    /// <summary>The A to Z letters of a text of any length, or null when it has any other character.</summary>
+    public static string? Fold(string? text)
+    {
+        var expanded = (text ?? "").Trim().ToUpperInvariant()
             .Replace("Œ", "OE")
             .Replace("Æ", "AE")
             .Normalize(NormalizationForm.FormD);
@@ -31,17 +42,10 @@ public static class WordLetters
             }
             else if (char.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
             {
-                return false;
+                return null;
             }
         }
-
-        if (result.Length is < MinLength or > MaxLength)
-        {
-            return false;
-        }
-
-        letters = result.ToString();
-        return true;
+        return result.ToString();
     }
 
     public static string Convert(string word) =>

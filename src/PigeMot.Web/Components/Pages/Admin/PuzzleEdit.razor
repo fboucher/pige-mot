@@ -15,6 +15,10 @@
 
     @if (ready)
     {
+        @if (Id is null)
+        {
+            <PuzzleIdea Word="@RequestedWord" />
+        }
         <form @onsubmit="SaveAsync">
             <div class="columns">
                 <label>
@@ -94,6 +98,10 @@
     [SupplyParameterFromQuery(Name = "date")]
     private string? RequestedDate { get; set; }
 
+    /// <summary>The word chosen on the ideas page.</summary>
+    [SupplyParameterFromQuery(Name = "mot")]
+    private string? RequestedWord { get; set; }
+
     private string Heading => Id is null ? "Créer un mot" : "Modifier un mot";
 
     protected override Task OnParametersSetAsync()
@@ -107,7 +115,7 @@
     {
         if (Id is not { } id)
         {
-            word = "";
+            word = RequestedWord ?? "";
             slots = NewSlots();
             date = DateOnly.TryParseExact(RequestedDate, "yyyy-MM-dd", out var requested) ? requested : await FindFreeDayAsync();
             ready = true;
@@ -170,7 +178,7 @@
         if (error is null)
         {
             // Shows the new pictures, or an empty form for the next word.
-            RequestedDate = null;
+            RequestedDate = RequestedWord = null;
             await LoadAsync();
             success = saved;
         }

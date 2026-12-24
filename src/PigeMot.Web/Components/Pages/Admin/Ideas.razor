@@ -1,0 +1,186 @@
+@page "/admin/idees"
+@rendermode ConnectedOnly
+@inject WordIdeaService WordIdeas
+@inject PuzzleSuggester Suggester
+@inject ILogger<Ideas> Logger
+
+<PageTitle>Idées de mots - Pige-Mot</PageTitle>
+
+<section class="card">
+    <h1>Idées de mots</h1>
+    <p>Choisir un mot ouvre le formulaire pour lui donner une date et quatre images. Rien n'est prévu avant l'enregistrement.</p>
+
+    @if (error is not null)
+    {
+        <p class="message error" role="alert">@error</p>
+    }
+
+    <h2>Suggestions de Claude</h2>
+    @if (ideas is not null)
+    {
+        @foreach (var idea in ideas.Suggested)
+        {
+            <fieldset @key="idea.Word" class="idea">
+                <legend>@idea.Word</legend>
+                <p>@idea.Meanings</p>
+                <PhotoSearches Terms="idea.Terms" />
+                <div class="choices">
+                    <a class="button primary" href="@CreateUrl(idea.Word)">Choisir</a>
+                    <button type="button" class="secondary" @onclick="() => RejectAsync(() => WordIdeas.RejectAsync(idea))">Écarter</button>
+                </div>
+            </fieldset>
+        }
+        @if (Suggester.IsEnabled)
+        {
+            <button type="button" class="primary" disabled="@busy" @onclick="SuggestAsync">@(suggesting ? "Claude cherche des mots..." : "Proposer des mots")</button>
+        }
+        else
+        {
+            <p>Pour recevoir des suggestions, ajoutez ANTHROPIC_API_KEY et ANTHROPIC_MODEL au fichier .env. La liste ci-dessous fonctionne sans cela.</p>
+        }
+
+        <h2>Liste de mots</h2>
+        <p>@ideas.Free.Count.ToString("N0", French.Culture) noms courants qui n'ont pas encore servi.</p>
+        <div class="columns">
+            <label>
+                Chercher
+                <input @bind="search" @bind:event="oninput" @bind:after="ShowWords" type="search" autocomplete="off" />
+            </label>
+            <label>
+                Nombre de lettres
+                <select @bind="length" @bind:after="ShowWords">
+                    <option value="0">Tous</option>
+                    @for (var i = WordLetters.MinLength; i <= WordLetters.MaxLength; i++)
+                    {
+                        <option value="@i">@i</option>
+                    }
+                </select>
+            </label>
+        </div>
+        <table>
+            <thead><tr><th>Mot</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var word in shown)
+                {
+                    <tr @key="word.Word">
+                        <td><a href="@CreateUrl(word.Word)">@word.Word</a></td>
+                        <td><button type="button" class="link" aria-label="@($"Écarter {word.Word}")" @onclick="() => RejectAsync(() => WordIdeas.RejectAsync(word), word)">Écarter</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (shown.Count == 0)
+        {
+            <p>Aucun mot de la liste ne correspond.</p>
+        }
+        else if (string.IsNullOrWhiteSpace(search))
+        {
+            <p><button type="button" class="secondary" @onclick="ShowWords">Voir d'autres mots</button></p>
+        }
+
+        @if (ideas.Rejected.Count > 0)
+        {
+            <details>
+                <summary>Mots écartés (@ideas.Rejected.Count)</summary>
+                <table>
+                    <thead><tr><th>Mot</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var idea in ideas.Rejected)
+                        {
+                            <tr @key="idea.Id">
+                                <td>@idea.Word</td>
+                                <td><button type="button" class="link" aria-label="@($"Remettre {idea.Word}")" @onclick="() => RestoreAsync(idea)">Remettre</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </details>
+        }
+        <p><small>Mots tirés de <a href="https://www.lexique.org/">Lexique 3.83</a>, licence <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr">CC BY-SA 4.0</a>.</small></p>
+    }
+</section>
+
+@code {
+    private const int ShownWords = 12;
+
+    private WordIdeas? ideas;
+    private List<ListedWord> shown = [];
+    private string search = "";
+    private int length;
+    private string? error;
+    private bool busy, suggesting;
+
+    private static string CreateUrl(string word) => $"/admin/mots/nouveau?mot={Uri.EscapeDataString(word)}";
+
+    protected override Task OnInitializedAsync() => RunAsync(async () =>
+    {
+        ideas = await WordIdeas.LoadAsync();
+        ShowWords();
+    });
+
+    /// <summary>The most frequent words that match the search, or random words when there is no search.</summary>
+    private void ShowWords()
+    {
+        var words = ideas!.Free.Where(word => length == 0 || word.Letters.Length == length);
+        if (string.IsNullOrWhiteSpace(search))
+        {
+            words = words.OrderBy(_ => Random.Shared.Next());
+        }
+        else
+        {
+            var letters = WordLetters.Fold(search);
+            words = words.Where(word => letters is not null && word.Letters.Contains(letters));
+        }
+        shown = [.. words.Take(ShownWords)];
+    }
+
+    private async Task SuggestAsync()
+    {
+        suggesting = true;
+        await RunAsync(async () =>
+        {
+            error = await WordIdeas.SuggestAsync();
+            ideas = await WordIdeas.LoadAsync();
+            shown.RemoveAll(word => !ideas.Free.Contains(word));
+        });
+        suggesting = false;
+    }
+
+    private Task RejectAsync(Func<Task> reject, ListedWord? word = null) => RunAsync(async () =>
+    {
+        await reject();
+        ideas = await WordIdeas.LoadAsync();
+        // The other words stay in place, so that the next click lands on the intended one.
+        shown.RemoveAll(other => other == word);
+        if (shown.Count == 0)
+        {
+            ShowWords();
+        }
+    });
+
+    private Task RestoreAsync(WordIdea idea) => RunAsync(async () =>
+    {
+        await WordIdeas.RestoreAsync(idea);
+        ideas = await WordIdeas.LoadAsync();
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (busy)
+        {
+            return;
+        }
+        busy = true;
+        error = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Logger.LogError(ex, "The ideas page could not reach the database.");
+            error = "La base de données ne répond pas. Réessayez dans quelques instants.";
+        }
+        busy = false;
+    }
+}

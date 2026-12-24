@@ -36,7 +36,7 @@ public static class GoogleSignIn
             options.Events.OnRemoteFailure = context =>
             {
                 Logger(context.HttpContext).LogWarning(context.Failure, "A Google sign-in did not complete.");
-                context.Response.Redirect($"/connexion?google={Failed}");
+                context.Response.Redirect(LocalUrl.SignInPage(Failed, context.Properties?.RedirectUri));
                 context.HandleResponse();
                 return Task.CompletedTask;
             };
@@ -73,7 +73,7 @@ public static class GoogleSignIn
 
         if (user is null)
         {
-            context.Response.Redirect($"/connexion?google={reason}");
+            context.Response.Redirect(LocalUrl.SignInPage(reason, context.Properties?.RedirectUri));
             context.HandleResponse();
             return;
         }

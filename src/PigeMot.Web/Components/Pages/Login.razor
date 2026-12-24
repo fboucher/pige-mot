@@ -4,7 +4,6 @@
 @inject AccountService Accounts
 @inject SignInLimiter Limiter
 @inject IConfiguration Configuration
-@inject NavigationManager Navigation
 @inject ILogger<Login> Logger
 
 <PageTitle>Connexion - Pige-Mot</PageTitle>
@@ -94,8 +93,12 @@
         }
 
         Limiter.Succeeded(address);
-        await HttpContext.SignInAsync(user, new AuthenticationProperties { IsPersistent = true });
-        Navigation.NavigateTo(LocalUrl.OrHome(ReturnUrl));
+        // This also redirects. NavigateTo would do it with a full address, which can lose HTTPS behind a proxy.
+        await HttpContext.SignInAsync(user, new AuthenticationProperties
+        {
+            IsPersistent = true,
+            RedirectUri = LocalUrl.OrHome(ReturnUrl),
+        });
     }
 
     private class LoginInput

@@ -49,7 +49,7 @@ If Traefik gets its certificates from a resolver, add the label `traefik.http.ro
 Set up [backups](backup.md) first. Then choose a [release](https://github.com/fboucher/pige-mot/releases) and set its number in `.env`, without the "v":
 
 ```dotenv
-PIGE_MOT_VERSION=0.1.0
+PIGE_MOT_VERSION=0.2.0
 ```
 
 Get the files of the same release. The Compose files and the database scripts come from there:
@@ -59,7 +59,7 @@ git fetch --tags
 ```
 
 ```bash
-git checkout v0.1.0
+git checkout v0.2.0
 ```
 
 Download the images from Docker Hub, then start everything:

@@ -5,16 +5,97 @@
     "connection-string": "@env('DATABASE_CONNECTION_STRING')"
   },
   "runtime": {
-    "rest": { "enabled": true, "path": "/api" },
-    "graphql": { "enabled": false },
-    "mcp": { "enabled": false },
-    "host": { "mode": "production" }
+    "rest": {
+      "enabled": true,
+      "path": "/api"
+    },
+    "graphql": {
+      "enabled": false
+    },
+    "mcp": {
+      "enabled": false
+    },
+    "host": {
+      "mode": "production"
+    }
   },
   "entities": {
-    "AppInfo": {
-      "source": { "object": "public.app_info", "type": "table" },
+    "User": {
+      "source": {
+        "object": "public.users",
+        "type": "table"
+      },
       "permissions": [
-        { "role": "anonymous", "actions": ["read"] }
+        {
+          "role": "anonymous",
+          "actions": [
+            "create",
+            "read"
+          ]
+        }
+      ]
+    },
+    "Image": {
+      "source": {
+        "object": "public.images",
+        "type": "table"
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "create",
+            "read",
+            "delete"
+          ]
+        }
+      ]
+    },
+    "Puzzle": {
+      "source": {
+        "object": "public.puzzles",
+        "type": "table"
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "create",
+            "read"
+          ]
+        }
+      ]
+    },
+    "SolvedPuzzle": {
+      "source": {
+        "object": "public.solved_puzzles",
+        "type": "table"
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "create",
+            "read"
+          ]
+        }
+      ]
+    },
+    "CoinBalance": {
+      "source": {
+        "object": "public.coin_balances",
+        "type": "view",
+        "key-fields": [
+          "user_id"
+        ]
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "read"
+          ]
+        }
       ]
     }
   }

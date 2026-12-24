@@ -1,0 +1,27 @@
+@page "/"
+@using PigeMot.Web.Data
+@inject DataApiClient DataApi
+@inject ILogger<Home> Logger
+
+<PageTitle>Pige-Mot</PageTitle>
+
+<h1>Pige-Mot</h1>
+
+<p>@message</p>
+
+@code {
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            message = await DataApi.GetAppInfoAsync("welcome");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Logger.LogError(ex, "Could not read from Data API Builder.");
+            message = "Le jeu est temporairement indisponible. Réessayez dans quelques instants.";
+        }
+    }
+}

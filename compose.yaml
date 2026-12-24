@@ -1,0 +1,70 @@
+name: pige-mot
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: src/PigeMot.Web/Dockerfile
+    restart: unless-stopped
+    environment:
+      DataApi__BaseUrl: http://dab:5000/api/
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - images:/data/images
+    networks:
+      - frontend
+      - backend
+    depends_on:
+      dab:
+        condition: service_healthy
+
+  dab:
+    image: mcr.microsoft.com/azure-databases/data-api-builder:2.1.7
+    restart: unless-stopped
+    environment:
+      DATABASE_CONNECTION_STRING: "Host=db;Port=5432;Database=pigemot;Username=pigemot;Password=${POSTGRES_PASSWORD:?Copy .env.example to .env and set POSTGRES_PASSWORD}"
+    volumes:
+      - ./dab/dab-config.json:/App/dab-config.json:ro
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # The image has no curl or wget, so use bash's built-in TCP support.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5000 && printf 'GET / HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r line <&3 && [[ $$line == *' 200 '* ]]"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pigemot
+      POSTGRES_USER: pigemot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env and set POSTGRES_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - backend
+    healthcheck:
+      # Checking over TCP avoids a false "ready" while the init scripts run.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "pigemot", "-d", "pigemot"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+networks:
+  frontend:
+  # No route to or from the outside: only the app can reach DAB and PostgreSQL.
+  backend:
+    internal: true
+
+volumes:
+  db-data:
+  images:

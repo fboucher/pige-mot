@@ -20,25 +20,25 @@ mkdir pige-mot && cd pige-mot
 Download **one** of the two Compose files from the [release](https://github.com/fboucher/pige-mot/releases) to run. With Traefik:
 
 ```bash
-curl -fsSL -o compose.yaml https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.0/deploy/compose.traefik.yaml
+curl -fsSL -o compose.yaml https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.1/deploy/compose.traefik.yaml
 ```
 
 Without Traefik:
 
 ```bash
-curl -fsSL -o compose.yaml https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.0/deploy/compose.yaml
+curl -fsSL -o compose.yaml https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.1/deploy/compose.yaml
 ```
 
 Then download the example settings:
 
 ```bash
-curl -fsSL -o .env https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.0/.env.example
+curl -fsSL -o .env https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.1/.env.example
 ```
 
 In `.env`, change the passwords, then set these values:
 
 ```dotenv
-PIGE_MOT_VERSION=0.3.0
+PIGE_MOT_VERSION=0.3.1
 # On a different disk than Docker. Create the directory first.
 BACKUP_DIR=/mnt/backups/pige-mot
 # With Traefik only:
@@ -103,6 +103,8 @@ docker compose up -d
 To install an update, set the new number in `PIGE_MOT_VERSION`, download the same Compose file again from that release, then run the same two commands. Keep `.env`. The settings are there, not in `compose.yaml`.
 
 New database scripts run by themselves. Sessions and progress survive an update. The version at the bottom of the app shows which release is running.
+
+If the app keeps restarting, `docker compose logs app` shows why. "The data service of the game does not answer correctly" means that the app cannot reach its `dab` service, or reaches another container instead.
 
 ## 5. Check
 

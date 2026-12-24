@@ -9,7 +9,7 @@ services:
     image: fboucher/pige-mot:${PIGE_MOT_VERSION:-latest}
     restart: unless-stopped
     environment:
-      DataApi__BaseUrl: http://dab:5000/api/
+      DataApi__BaseUrl: http://pige-mot-dab:5000/api/
       Admin__Username: ${ADMIN_USERNAME:?Set ADMIN_USERNAME in .env}
       Admin__Password: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
       Coins__Start: ${COINS_START:-200}
@@ -41,7 +41,11 @@ services:
     environment:
       DATABASE_CONNECTION_STRING: "Host=db;Port=5432;Database=pigemot;Username=pigemot;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
     networks:
-      - backend
+      backend:
+        # The app uses this name. Another project on a network that the app shares,
+        # such as the one of a reverse proxy, can also have a service named "dab".
+        aliases:
+          - pige-mot-dab
     depends_on:
       # DAB reads the table definitions when it starts, so the schema comes first.
       migrate:

@@ -20,7 +20,7 @@ public static class StartupData
 
     private static async Task SeedAdminAsync(IServiceProvider services)
     {
-        if (await services.GetRequiredService<DataApiClient>().AdminExistsAsync())
+        if (await AdminExistsAsync(services.GetRequiredService<DataApiClient>()))
         {
             return;
         }
@@ -31,6 +31,22 @@ public static class StartupData
         {
             throw new InvalidOperationException(
                 $"Could not create the first admin from Admin:Username and Admin:Password. {error}");
+        }
+    }
+
+    /// <summary>The first call to the data service, so the one that shows a wrong address.</summary>
+    public static async Task<bool> AdminExistsAsync(DataApiClient data)
+    {
+        try
+        {
+            return await data.AdminExistsAsync();
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or TaskCanceledException)
+        {
+            throw new InvalidOperationException(
+                $"The data service of the game does not answer correctly at {data.BaseAddress} (DataApi:BaseUrl). "
+                + "If it is running, another container may have the same name on a network that the app shares. "
+                + exception.Message, exception);
         }
     }
 

@@ -20,25 +20,25 @@ mkdir pige-mot && cd pige-mot
 Download **one** of the two Compose files from the [release](https://github.com/fboucher/pige-mot/releases) to run. With Traefik:
 
 ```bash
-curl -fsSL -o compose.yaml https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.1/deploy/compose.traefik.yaml
+curl -fsSL -o compose.yaml https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.2/deploy/compose.traefik.yaml
 ```
 
 Without Traefik:
 
 ```bash
-curl -fsSL -o compose.yaml https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.1/deploy/compose.yaml
+curl -fsSL -o compose.yaml https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.2/deploy/compose.yaml
 ```
 
 Then download the example settings:
 
 ```bash
-curl -fsSL -o .env https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.1/.env.example
+curl -fsSL -o .env https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.2/.env.example
 ```
 
 In `.env`, change the passwords, then set these values:
 
 ```dotenv
-PIGE_MOT_VERSION=0.3.1
+PIGE_MOT_VERSION=0.3.2
 # On a different disk than Docker. Create the directory first.
 BACKUP_DIR=/mnt/backups/pige-mot
 # With Traefik only:

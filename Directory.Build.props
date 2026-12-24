@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
     <!-- Shown at the bottom of the app. A release must have the same number: see docs/release.md. -->
-    <Version>0.3.1</Version>
+    <Version>0.3.2</Version>
   </PropertyGroup>
 </Project>

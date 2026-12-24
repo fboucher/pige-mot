@@ -12,4 +12,10 @@ public record Puzzle(
 
 public record SolvedPuzzle(Guid UserId, Guid PuzzleId, int CoinsEarned);
 
+/// <summary>A hint that was bought: the position of a revealed letter, or <see cref="WrongLetters"/>.</summary>
+public record Hint(Guid UserId, Guid PuzzleId, int LetterIndex, int Cost)
+{
+    public const int WrongLetters = -1;
+}
+
 public record CoinBalance(Guid UserId, int Coins);

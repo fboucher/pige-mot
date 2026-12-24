@@ -60,6 +60,27 @@ public class DataApiClient(HttpClient http)
     /// <summary>Records a solved puzzle. Solving it again changes nothing.</summary>
     public Task SaveSolvedAsync(SolvedPuzzle solved) => TryCreateAsync("SolvedPuzzle", solved);
 
+    public Task<List<Hint>> GetHintsAsync(Guid userId, Guid puzzleId) =>
+        GetAsync<Hint>($"Hint?$filter={Filter($"user_id eq {userId} and puzzle_id eq {puzzleId}")}");
+
+    /// <summary>
+    /// Records a bought hint. Buying the same one again changes nothing.
+    /// Returns false when the database refuses it because the player does not have enough coins.
+    /// </summary>
+    public async Task<bool> TryBuyHintAsync(Hint hint)
+    {
+        using var response = await http.PostAsJsonAsync("Hint", hint, Json);
+        if (response.StatusCode == HttpStatusCode.BadRequest)
+        {
+            return false;
+        }
+        if (response.StatusCode != HttpStatusCode.Conflict)
+        {
+            response.EnsureSuccessStatusCode();
+        }
+        return true;
+    }
+
     public async Task<int> GetCoinsAsync(Guid userId) =>
         (await GetOneAsync<CoinBalance>($"CoinBalance/user_id/{userId}"))?.Coins ?? 0;
 

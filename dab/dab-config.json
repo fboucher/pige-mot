@@ -81,6 +81,21 @@
         }
       ]
     },
+    "Hint": {
+      "source": {
+        "object": "public.hints",
+        "type": "table"
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "create",
+            "read"
+          ]
+        }
+      ]
+    },
     "CoinBalance": {
       "source": {
         "object": "public.coin_balances",

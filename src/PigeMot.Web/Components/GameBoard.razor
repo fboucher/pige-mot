@@ -1,0 +1,271 @@
+@* One puzzle: its pictures, letters and hints. The page around it chooses the day. *@
+@inject GameService Game
+@inject ILogger<GameBoard> Logger
+
+<section class="game">
+    <div class="status">
+        <h1>@Title</h1>
+        @if (coins is not null)
+        {
+            <span class="coins" aria-label="@coins pièces"><span aria-hidden="true">🪙</span> @coins</span>
+        }
+    </div>
+
+    @if (unavailable)
+    {
+        <p class="message error" role="alert">Le jeu est temporairement indisponible. Réessayez dans quelques instants.</p>
+        <button type="button" class="primary" @onclick="LoadAsync">Réessayer</button>
+    }
+    else if (!loaded)
+    {
+        <p>Chargement...</p>
+    }
+    else if (puzzle is null)
+    {
+        <p class="message">@MissingText</p>
+    }
+
+    @if (puzzle is not null && board is not null)
+    {
+        <div class="board">
+            <div class="pictures">
+                @foreach (var (id, number) in puzzle.ImageIds.Select((id, i) => (id, i + 1)))
+                {
+                    <img @key="id" src="@ImageStore.Url(id)" alt="Image @number" />
+                }
+            </div>
+
+            <div class="play">
+                @if (puzzle.Word is not null)
+                {
+                    <div class="solved" role="status">
+                        <p>Bravo ! Le mot était</p>
+                        <p class="word">@puzzle.Word.ToUpper(French.Culture)</p>
+                        @SolvedContent
+                    </div>
+                }
+                else
+                {
+                    <div class="slots @(wrong ? "wrong" : "")">
+                        @for (var i = 0; i < board.SlotCount; i++)
+                        {
+                            var slot = i;
+                            <button type="button" class="slot @(board.IsRevealed(slot) ? "revealed" : "")"
+                                    disabled="@(!board.CanTakeBack(slot))" @onclick="() => TakeBack(slot)"
+                                    aria-label="@DescribeSlot(slot)">
+                                @board.LetterAt(slot)
+                            </button>
+                        }
+                    </div>
+
+                    <p class="hint @(wrong || notEnoughCoins ? "bad" : "")" role="status">@StatusText</p>
+
+                    <div class="tiles">
+                        @for (var i = 0; i < puzzle.Tiles.Length; i++)
+                        {
+                            var tile = i;
+                            <button type="button" class="tile @(puzzle.RemovedTiles.Contains(tile) ? "removed" : "")"
+                                    disabled="@(!board.CanPlace(tile))" @onclick="() => PlaceAsync(tile)">
+                                @puzzle.Tiles[tile]
+                            </button>
+                        }
+                    </div>
+
+                    <div class="actions">
+                        @if (offered is { } hint)
+                        {
+                            <button type="button" class="primary" disabled="@busy" @onclick="BuyAsync">Oui, pour @CostOf(hint) pièces</button>
+                            <button type="button" class="secondary" disabled="@busy" @onclick="() => offered = null">Non</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="secondary" disabled="@busy" @onclick="() => Offer(HintKind.RevealLetter)">
+                                Révéler une lettre <span class="price"><span aria-hidden="true">🪙</span> @Game.RevealLetterCost</span>
+                            </button>
+                            <button type="button" class="secondary" disabled="@(busy || puzzle.RemovedTiles.Count > 0)" @onclick="() => Offer(HintKind.RemoveWrongLetters)">
+                                Enlever les lettres en trop <span class="price"><span aria-hidden="true">🪙</span> @Game.RemoveWrongLettersCost</span>
+                            </button>
+                            <button type="button" class="secondary" disabled="@(busy || !board.HasPlacedLetters)" @onclick="Clear">Tout effacer</button>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private enum HintKind { RevealLetter, RemoveWrongLetters }
+
+    private Guid userId;
+    private DateOnly? loadedDate;
+    private PuzzleView? puzzle;
+    private Board? board;
+    private int? coins;
+    private HintKind? offered;
+    private bool loaded, unavailable, wrong, notEnoughCoins, busy;
+
+    [Parameter, EditorRequired]
+    public DateOnly Date { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    /// <summary>Shown when the day has no puzzle.</summary>
+    [Parameter, EditorRequired]
+    public string MissingText { get; set; } = "";
+
+    /// <summary>Shown under the word once it is found.</summary>
+    [Parameter]
+    public RenderFragment? SolvedContent { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationState { get; set; } = default!;
+
+    private string StatusText => (offered, wrong, notEnoughCoins) switch
+    {
+        (HintKind.RevealLetter, _, _) => "Révéler une lettre du mot ?",
+        (HintKind.RemoveWrongLetters, _, _) => "Enlever les lettres qui ne sont pas dans le mot ?",
+        (_, true, _) => "Ce n'est pas le bon mot. Touchez une lettre pour la retirer.",
+        (_, _, true) => "Vous n'avez pas assez de pièces. Trouvez des mots pour en gagner.",
+        _ => "",
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedDate != Date)
+        {
+            loadedDate = Date;
+            userId = (await AuthenticationState).User.GetUserId();
+            await LoadAsync();
+        }
+    }
+
+    private Task LoadAsync() => RunAsync(async () =>
+    {
+        puzzle = await Game.GetAsync(userId, Date);
+        board = puzzle is null ? null : new(puzzle);
+        coins = await Game.GetCoinsAsync(userId);
+        ResetMessages();
+        loaded = true;
+    });
+
+    private async Task PlaceAsync(int tile)
+    {
+        // Taps can arrive late, while an answer is being checked or a hint is being bought.
+        if (busy || !board!.Place(tile))
+        {
+            return;
+        }
+        ResetMessages();
+        if (board.IsFull)
+        {
+            await RunAsync(CheckAnswerAsync);
+        }
+    }
+
+    private async Task CheckAnswerAsync()
+    {
+        var solved = await Game.TrySolveAsync(userId, puzzle!.Id, board!.Answer);
+        wrong = solved is null;
+        if (solved is not null)
+        {
+            puzzle = solved;
+            coins = await Game.GetCoinsAsync(userId);
+        }
+    }
+
+    private void Offer(HintKind hint)
+    {
+        ResetMessages();
+        if (coins < CostOf(hint))
+        {
+            notEnoughCoins = true;
+        }
+        else
+        {
+            offered = hint;
+        }
+    }
+
+    private Task BuyAsync() => RunAsync(async () =>
+    {
+        if (offered is not { } hint)
+        {
+            return;
+        }
+        ResetMessages();
+        var updated = hint == HintKind.RevealLetter
+            ? await Game.RevealLetterAsync(userId, puzzle!.Id, board!.EmptySlots)
+            : await Game.RemoveWrongLettersAsync(userId, puzzle!.Id);
+        coins = await Game.GetCoinsAsync(userId);
+        if (updated is null)
+        {
+            notEnoughCoins = true;
+            return;
+        }
+        puzzle = updated;
+        board!.Update(updated);
+        // The bought letter can be the last one.
+        if (puzzle.Word is null && board.IsFull)
+        {
+            await CheckAnswerAsync();
+        }
+    });
+
+    private void TakeBack(int slot)
+    {
+        if (!busy)
+        {
+            board!.TakeBack(slot);
+            ResetMessages();
+        }
+    }
+
+    private void Clear()
+    {
+        if (!busy)
+        {
+            board!.Clear();
+            ResetMessages();
+        }
+    }
+
+    private void ResetMessages()
+    {
+        offered = null;
+        wrong = notEnoughCoins = false;
+    }
+
+    private int CostOf(HintKind hint) => hint == HintKind.RevealLetter ? Game.RevealLetterCost : Game.RemoveWrongLettersCost;
+
+    private string DescribeSlot(int slot) => board!.LetterAt(slot) switch
+    {
+        null => "Case vide",
+        { } letter when board.IsRevealed(slot) => $"Lettre révélée {letter}",
+        { } letter => $"Retirer la lettre {letter}",
+    };
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (busy)
+        {
+            return;
+        }
+        busy = true;
+        try
+        {
+            await action();
+            unavailable = false;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Logger.LogError(ex, "The game could not reach the database.");
+            unavailable = true;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

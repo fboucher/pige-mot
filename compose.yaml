@@ -12,6 +12,8 @@ services:
       Admin__Password: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
       Coins__Start: ${COINS_START:-200}
       Coins__Solve: ${COINS_SOLVE:-10}
+      Coins__RevealLetter: ${COINS_REVEAL_LETTER:-30}
+      Coins__RemoveWrongLetters: ${COINS_REMOVE_WRONG_LETTERS:-40}
       Demo__SeedPuzzles: ${DEMO_PUZZLES:-false}
     ports:
       - "${APP_PORT:-8080}:8080"

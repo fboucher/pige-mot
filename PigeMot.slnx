@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PigeMot.Web/PigeMot.Web.csproj" />
+  </Folder>
+</Solution>

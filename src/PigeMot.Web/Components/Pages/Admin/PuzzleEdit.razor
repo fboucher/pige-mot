@@ -4,7 +4,6 @@
 @inject PuzzleAdminService PuzzleAdmin
 @inject DataApiClient DataApi
 @inject GameCalendar Calendar
-@inject PhotoSearch Photos
 @inject NavigationManager Navigation
 @inject ILogger<PuzzleEdit> Logger
 
@@ -18,13 +17,13 @@
     {
         @if (Id is null)
         {
-            <PuzzleIdea Word="@RequestedWord" OnFound="UseTerms" />
+            <PuzzleIdea Word="@RequestedWord" OnLoaded="UseTerms" />
         }
         <form @onsubmit="SaveAsync">
             <div class="columns">
                 <label>
                     Mot, avec ses accents (@WordLetters.MinLength à @WordLetters.MaxLength lettres)
-                    <input @bind="word" autocomplete="off" required maxlength="@WordLetters.MaxLength" />
+                    <input @bind="word" @bind:after="SearchWord" autocomplete="off" required maxlength="@WordLetters.MaxLength" />
                 </label>
                 <label>
                     Date
@@ -39,20 +38,13 @@
                     var number = i + 1;
                     <fieldset @key="slot">
                         <legend>Image @number</legend>
-                        @if (slot.Photo is { } photo)
+                        @if (slot.SavedId is { } current)
                         {
-                            <img class="current" src="@photo.PreviewUrl" alt="Image @number choisie" />
+                            <img class="current" src="@ImageStore.Url(current)" alt="Image @number choisie" />
                         }
-                        else if (slot.CurrentId is { } current)
-                        {
-                            <img class="current" src="@ImageStore.Url(current)" alt="Image @number actuelle" />
-                        }
-                        @if (Photos.IsEnabled)
-                        {
-                            <PhotoPicker @ref="slot.Picker" FormId="@SearchForm(number)" Term="@slot.Term" Chosen="slot.Photo" OnChosen="slot.Choose" />
-                        }
+                        <PhotoPicker @ref="slot.Picker" FormId="@SearchForm(number)" Term="slot.Term" HasImage="slot.SavedId is not null" OnChosen="slot.Choose" />
                         <label>
-                            @(slot.CurrentId is null ? "Fichier" : "Remplacer par") (JPEG, PNG ou WebP, @(ImageStore.MaxBytes / 1024 / 1024) Mo au plus)
+                            Ou un fichier (JPEG, PNG ou WebP, @(ImageStore.MaxBytes / 1024 / 1024) Mo au plus)
                             <InputFile @key="slot.FileKey" OnChange="e => slot.Choose(e.File)" accept="image/jpeg,image/png,image/webp" />
                         </label>
                         <label>Source <input @bind="slot.Source" placeholder="Adresse de la page" /></label>
@@ -64,13 +56,10 @@
 
             <button type="submit" class="primary" disabled="@saving">@(saving ? "Enregistrement..." : Id is null ? "Créer" : "Enregistrer")</button>
         </form>
-        @if (Photos.IsEnabled)
+        @for (var i = 0; i < slots.Length; i++)
         {
-            @for (var i = 0; i < slots.Length; i++)
-            {
-                var slot = slots[i];
-                <form @key="slot" id="@SearchForm(i + 1)" class="detached" @onsubmit="() => slot.Picker!.SearchAsync()"></form>
-            }
+            var slot = slots[i];
+            <form @key="slot" id="@SearchForm(i + 1)" class="detached" @onsubmit="() => slot.Picker!.SearchAsync()"></form>
         }
     }
 
@@ -88,7 +77,7 @@
         <h2>Supprimer</h2>
         @if (confirmDelete)
         {
-            <p>Supprimer ce mot et ses images ? Cette action est définitive.</p>
+            <p>Supprimer ce mot ? Cette action est définitive. Ses images restent dans la banque.</p>
             <div class="choices">
                 <button type="button" class="primary" disabled="@saving" @onclick="DeleteAsync">Oui, supprimer</button>
                 <button type="button" class="secondary" disabled="@saving" @onclick="() => confirmDelete = false">Non</button>
@@ -151,12 +140,14 @@
         [
             .. puzzle.ImageIds.Zip(images, (imageId, image) => new ImageSlot
             {
-                CurrentId = imageId,
+                OriginalId = imageId,
+                SavedId = imageId,
                 Source = image?.Source ?? "",
                 Author = image?.Author ?? "",
                 LicenseNotes = image?.LicenseNotes ?? "",
             }),
         ];
+        SearchWord();
         ready = true;
     }
 
@@ -185,13 +176,7 @@
                 error = $"L'image {number} est trop lourde ({ImageStore.MaxBytes / 1024 / 1024} Mo au plus).";
                 return;
             }
-            var content = slot.Photo is { } photo ? await Photos.DownloadAsync(photo) : await ReadAsync(slot.File);
-            if (slot.Photo is not null && content is null)
-            {
-                error = $"L'image {number} n'a pas pu être téléchargée de Pixabay. Réessayez, ou choisissez une autre photo.";
-                return;
-            }
-            inputs.Add(new(content, slot.Source, slot.Author, slot.LicenseNotes));
+            inputs.Add(new(slot.SavedId, await ReadAsync(slot.File), slot.Source, slot.Author, slot.LicenseNotes));
         }
 
         var saved = $"Le mot « {word.Trim()} » est prévu pour le {French.LongDate(date)}.";
@@ -208,11 +193,25 @@
     });
 
     /// <summary>Starts the search of each picture from the terms saved with a suggested word.</summary>
-    private void UseTerms(WordIdea idea)
+    private void UseTerms(WordIdea? idea)
     {
+        if (idea is null)
+        {
+            SearchWord();
+            return;
+        }
         foreach (var (slot, term) in slots.Zip(idea.Terms))
         {
-            slot.Term = term;
+            slot.Term = new(term, "en");
+        }
+    }
+
+    /// <summary>Searches for the word itself, for every picture.</summary>
+    private void SearchWord()
+    {
+        foreach (var slot in slots)
+        {
+            slot.Term = string.IsNullOrWhiteSpace(word) ? null : new(word.Trim(), "fr");
         }
     }
 
@@ -261,10 +260,12 @@
 
     private class ImageSlot
     {
-        public Guid? CurrentId { get; init; }
+        /// <summary>The image that the puzzle has now.</summary>
+        public Guid? OriginalId { get; init; }
+        /// <summary>The image to use, unless there is a file.</summary>
+        public Guid? SavedId { get; set; }
         public IBrowserFile? File { get; private set; }
-        public Photo? Photo { get; private set; }
-        public string? Term { get; set; }
+        public PhotoPicker.SearchTerm? Term { get; set; }
         public PhotoPicker? Picker { get; set; }
         /// <summary>A new key replaces the file field, which is the only way to empty it.</summary>
         public object FileKey { get; private set; } = new();
@@ -272,20 +273,20 @@
         public string Author { get; set; } = "";
         public string LicenseNotes { get; set; } = "";
 
-        /// <summary>Uses a photo of Pixabay instead of a file.</summary>
-        public void Choose(Photo photo)
+        /// <summary>Uses a saved image instead of a file.</summary>
+        public void Choose(Image image)
         {
-            (File, FileKey, Photo) = (null, new(), photo);
-            (Source, Author, LicenseNotes) = (photo.PageUrl, photo.Author, Photo.License);
+            (File, FileKey, SavedId) = (null, new(), image.Id);
+            (Source, Author, LicenseNotes) = (image.Source, image.Author, image.LicenseNotes);
         }
 
-        /// <summary>Uses a file instead of a photo of Pixabay.</summary>
+        /// <summary>Uses a file instead of a chosen image.</summary>
         public void Choose(IBrowserFile file)
         {
             File = file;
-            if (Photo is not null)
+            if (SavedId != OriginalId)
             {
-                Photo = null;
+                SavedId = OriginalId;
                 Source = Author = LicenseNotes = "";
             }
         }

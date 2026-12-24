@@ -72,9 +72,12 @@ public class DataApiClient(HttpClient http)
     });
 
     /// <summary>Returns false when someone has solved the puzzle or bought a hint for it.</summary>
-    public async Task<bool> TryDeletePuzzleAsync(Guid id)
+    public Task<bool> TryDeletePuzzleAsync(Guid id) => TryDeleteAsync($"Puzzle/id/{id}");
+
+    /// <summary>Deletes a row. Returns false when the database refuses it because another row refers to it.</summary>
+    private async Task<bool> TryDeleteAsync(string url)
     {
-        using var response = await http.DeleteAsync($"Puzzle/id/{id}");
+        using var response = await http.DeleteAsync(url);
         if (response.StatusCode == HttpStatusCode.BadRequest)
         {
             return false;
@@ -96,6 +99,12 @@ public class DataApiClient(HttpClient http)
 
     public Task<Image?> GetImageAsync(Guid id) => GetOneAsync<Image>($"Image/id/{id}");
 
+    /// <summary>The saved images, most recent first.</summary>
+    public Task<List<Image>> GetImagesAsync() => GetAsync<Image>($"Image?$orderby=created_at desc&$first={ListLimit}");
+
+    public Task<Image?> GetImageBySourceAsync(string source) =>
+        GetOneAsync<Image>($"Image?$filter={Filter($"source eq {Quote(source)}")}&$first=1");
+
     public Task UpdateImageAsync(Image image) =>
         UpdateAsync($"Image/id/{image.Id}", new { image.Source, image.Author, image.LicenseNotes });
 
@@ -107,7 +116,8 @@ public class DataApiClient(HttpClient http)
         }
     }
 
-    public Task DeleteImageAsync(Guid id) => DeleteAsync($"Image/id/{id}");
+    /// <summary>Returns false when a puzzle uses the image.</summary>
+    public Task<bool> TryDeleteImageAsync(Guid id) => TryDeleteAsync($"Image/id/{id}");
 
     /// <summary>Deletes a row. Does nothing when it is already gone.</summary>
     private async Task DeleteAsync(string url)

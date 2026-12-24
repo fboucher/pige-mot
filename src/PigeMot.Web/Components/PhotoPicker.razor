@@ -1,97 +1,188 @@
-@* Searches Pixabay for one picture of a puzzle. The page renders the form named FormId outside its own
-   form, because forms cannot be nested. With it, Enter searches instead of saving the puzzle. *@
+@* Chooses one picture of a puzzle, on Pixabay or among the images already saved. A chosen photo is saved
+   at once. The page renders the form named FormId outside its own form, because forms cannot be nested.
+   With it, Enter searches instead of saving the puzzle. *@
 @inject PhotoSearch Photos
+@inject ImageBank Bank
+@inject ILogger<PhotoPicker> Logger
 
-<details class="picker">
-    <summary>Chercher une photo</summary>
-    <div class="search">
-        <label>
-            Recherche
-            <input @bind="query" form="@FormId" type="search" autocomplete="off" required maxlength="@PhotoSearch.MaxQueryLength" />
-        </label>
-        <label>
-            Langue
-            <select @bind="language" form="@FormId">
-                <option value="fr">Français</option>
-                <option value="en">Anglais</option>
-            </select>
-        </label>
-        <button type="submit" form="@FormId" class="secondary">Chercher</button>
-    </div>
-
-    @if (error is not null)
-    {
-        <p class="message error" role="alert">@error</p>
-    }
-    @if (photos is not null)
-    {
-        @if (photos.Count == 0)
+@if (!open)
+{
+    <button type="button" class="link" @onclick="OpenAsync">@(HasImage ? "Changer la photo" : "Choisir une photo")</button>
+}
+else
+{
+    <div class="picker">
+        @if (Photos.IsEnabled)
         {
-            <p role="status">Aucune photo trouvée.</p>
+            <div class="choices">
+                <button type="button" class="link" aria-pressed="@Pressed(!inBank)" @onclick="() => ShowAsync(false)">Pixabay</button>
+                <button type="button" class="link" aria-pressed="@Pressed(inBank)" @onclick="() => ShowAsync(true)">Banque d'images</button>
+            </div>
         }
-        <div class="results">
-            @foreach (var photo in photos)
+        <div class="search">
+            <label>
+                Recherche
+                <input @bind="query" form="@FormId" type="search" autocomplete="off" maxlength="@PhotoSearch.MaxQueryLength" />
+            </label>
+            @if (!inBank)
             {
-                <button @key="photo.Id" type="button" aria-pressed="@(photo.Id == Chosen?.Id ? "true" : "false")" @onclick="() => OnChosen.InvokeAsync(photo)">
-                    <img src="@photo.PreviewUrl" alt="@photo.Tags" loading="lazy" />
-                </button>
+                <label>
+                    Langue
+                    <select @bind="language" form="@FormId">
+                        <option value="fr">Français</option>
+                        <option value="en">Anglais</option>
+                    </select>
+                </label>
             }
+            <button type="submit" form="@FormId" class="secondary">Chercher</button>
         </div>
-        @if (hasMore)
+
+        @if (error is not null)
         {
-            <button type="button" class="secondary" disabled="@busy" @onclick="LoadMoreAsync">Plus de photos</button>
+            <p class="message error" role="alert">@error</p>
         }
-        <p><small>Photos de <a href="https://pixabay.com/" target="_blank" rel="noopener noreferrer">Pixabay</a></small></p>
-    }
-</details>
+        @if (saving || busy)
+        {
+            <p role="status">@(saving ? "Enregistrement de la photo..." : "Recherche de photos...")</p>
+        }
+        @if (inBank && images is not null)
+        {
+            @if (images.Count == 0)
+            {
+                <p>La banque est vide.</p>
+            }
+            <div class="results">
+                @foreach (var image in images.Take(shownImages))
+                {
+                    <button @key="image.Id" type="button" disabled="@saving" @onclick="() => ChooseAsync(image)">
+                        <img src="@ImageStore.Url(image.Id)" alt="@(image.Tags == "" ? "Image de la banque" : image.Tags)" loading="lazy" />
+                    </button>
+                }
+            </div>
+            @if (images.Count > shownImages)
+            {
+                <button type="button" class="secondary" @onclick="() => shownImages += PhotoSearch.PageSize">Plus d'images</button>
+            }
+        }
+        else if (!inBank && photos is not null)
+        {
+            @if (photos.Count == 0)
+            {
+                <p role="status">Aucune photo trouvée.</p>
+            }
+            <div class="results">
+                @foreach (var photo in photos)
+                {
+                    <button @key="photo.Id" type="button" disabled="@saving" @onclick="() => ChooseAsync(photo)">
+                        <img src="@photo.PreviewUrl" alt="@photo.Tags" loading="lazy" />
+                    </button>
+                }
+            </div>
+            @if (hasMore)
+            {
+                <button type="button" class="secondary" disabled="@busy" @onclick="LoadMoreAsync">Plus de photos</button>
+            }
+            <p><small>Photos de <a href="https://pixabay.com/" target="_blank" rel="noopener noreferrer">Pixabay</a></small></p>
+        }
+    </div>
+}
 
 @code {
+    /// <summary>A search, with its language: "fr" or "en".</summary>
+    public record SearchTerm(string Query, string Language);
+
     private string query = "", language = "fr";
     // What the shown photos answer, which the fields may no longer say.
-    private (string Query, string Language) shown;
+    private SearchTerm shown = new("", "fr");
+    private SearchTerm? appliedTerm;
     private List<Photo>? photos;
-    private int page;
-    private bool hasMore, busy;
-    private string? error, appliedTerm;
+    private List<Image>? images;
+    private int page, shownImages = PhotoSearch.PageSize;
+    private bool open, inBank, hasMore, busy, saving;
+    private string? error;
 
     [Parameter, EditorRequired]
     public string FormId { get; set; } = "";
 
-    /// <summary>A search in English to start from, or null.</summary>
+    /// <summary>What to search for before the admin asks for something else.</summary>
     [Parameter]
-    public string? Term { get; set; }
+    public SearchTerm? Term { get; set; }
+
+    /// <summary>Whether the picture already has an image.</summary>
+    [Parameter]
+    public bool HasImage { get; set; }
 
     [Parameter]
-    public Photo? Chosen { get; set; }
+    public EventCallback<Image> OnChosen { get; set; }
 
-    [Parameter]
-    public EventCallback<Photo> OnChosen { get; set; }
+    protected override void OnInitialized()
+    {
+        // A new puzzle shows its photos at once. An existing one waits for a click.
+        open = !HasImage;
+        inBank = !Photos.IsEnabled;
+    }
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
         if (Term == appliedTerm)
         {
             return;
         }
         appliedTerm = Term;
-        if (query == "" && Term is not null)
+        (query, language) = Term is null ? ("", "fr") : (Term.Query, Term.Language);
+        photos = null;
+        images = null;
+        if (open)
         {
-            (query, language) = (Term, "en");
+            await SearchAsync();
         }
+    }
+
+    private Task OpenAsync()
+    {
+        open = true;
+        return ShowAsync(inBank);
+    }
+
+    private Task ShowAsync(bool bank)
+    {
+        inBank = bank;
+        error = null;
+        return (bank ? images is null : photos is null) ? SearchAsync() : Task.CompletedTask;
     }
 
     public Task SearchAsync()
     {
-        shown = (query, language);
+        if (inBank)
+        {
+            return LoadBankAsync();
+        }
+        shown = new(query, language);
         photos = null;
         page = 0;
         hasMore = false;
-        return LoadAsync();
+        error = null;
+        return string.IsNullOrWhiteSpace(query) ? Task.CompletedTask : LoadAsync();
+    }
+
+    private async Task LoadBankAsync()
+    {
+        error = null;
+        try
+        {
+            images = await Bank.ListAsync(query);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Logger.LogError(ex, "Could not list the saved images.");
+            error = "La base de données ne répond pas. Réessayez dans quelques instants.";
+        }
+        StateHasChanged();
     }
 
     private Task LoadMoreAsync() => LoadAsync();
 
-    // The page calls SearchAsync, so Blazor would not refresh this component by itself.
+    // The page can call SearchAsync, and Blazor would then not refresh this component by itself.
     private async Task LoadAsync()
     {
         if (busy)
@@ -102,14 +193,18 @@
         error = null;
         StateHasChanged();
         var asked = shown;
-        (var found, error) = await Photos.SearchAsync(asked.Query, asked.Language, page + 1);
+        var (found, problem) = await Photos.SearchAsync(asked.Query, asked.Language, page + 1);
         busy = false;
         if (asked != shown)
         {
             // Another search was made in the meantime.
-            await LoadAsync();
+            if (!string.IsNullOrWhiteSpace(shown.Query))
+            {
+                await LoadAsync();
+            }
             return;
         }
+        error = problem;
         if (found is not null)
         {
             page++;
@@ -120,4 +215,39 @@
         }
         StateHasChanged();
     }
+
+    /// <summary>Saves a photo of Pixabay in the bank, then uses it.</summary>
+    private async Task ChooseAsync(Photo photo)
+    {
+        if (saving)
+        {
+            return;
+        }
+        saving = true;
+        error = null;
+        Image? image = null;
+        try
+        {
+            (image, error) = await Bank.AddAsync(photo, shown.Query);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+        {
+            Logger.LogError(ex, "Could not save the photo {PhotoId}.", photo.Id);
+            error = "La photo n'a pas pu être enregistrée. Réessayez dans quelques instants.";
+        }
+        saving = false;
+        if (image is not null)
+        {
+            images = null;
+            await ChooseAsync(image);
+        }
+    }
+
+    private Task ChooseAsync(Image image)
+    {
+        open = false;
+        return OnChosen.InvokeAsync(image);
+    }
+
+    private static string Pressed(bool pressed) => pressed ? "true" : "false";
 }

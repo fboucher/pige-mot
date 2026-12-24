@@ -51,6 +51,7 @@ public static class StartupData
             foreach (var file in puzzle.Images)
             {
                 images.Add(new(
+                    null,
                     await File.ReadAllBytesAsync(Path.Combine(directory, file)),
                     "Pige-Mot (démo)", "Noto Emoji, Google", "SIL Open Font License 1.1"));
             }

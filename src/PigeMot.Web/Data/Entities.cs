@@ -10,7 +10,8 @@ public record User(Guid Id, string Username, string NormalizedUsername, string P
 /// <summary>A Google account that may sign in as a user. The email is in lower case.</summary>
 public record AllowedEmail(string Email, Guid UserId);
 
-public record Image(Guid Id, string Source, string Author, string LicenseNotes);
+/// <param name="Tags">Words that help the admin find the image again. Never shown to players.</param>
+public record Image(Guid Id, string Source, string Author, string LicenseNotes, string Tags = "");
 
 public record Puzzle(
     Guid Id, DateOnly PlayDate, string Word, string Tiles,

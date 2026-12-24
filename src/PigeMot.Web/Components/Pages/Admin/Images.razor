@@ -1,0 +1,91 @@
+@page "/admin/images"
+@rendermode ConnectedOnly
+@inject DataApiClient DataApi
+@inject ImageBank Bank
+@inject ILogger<Images> Logger
+
+<PageTitle>Banque d'images - Pige-Mot</PageTitle>
+
+<section class="card">
+    <h1>Banque d'images</h1>
+    <p><a href="/admin/mots">Retour à la liste des mots</a></p>
+    <p>Les photos choisies restent ici et peuvent servir à d'autres mots. Une image utilisée par un mot ne peut pas être supprimée.</p>
+
+    @if (error is not null)
+    {
+        <p class="message error" role="alert">@error</p>
+    }
+    @if (images is not null)
+    {
+        <p>@images.Count @(images.Count > 1 ? "images" : "image")</p>
+        <div class="bank">
+            @foreach (var image in images.Take(shown))
+            {
+                <figure @key="image.Id">
+                    <img src="@ImageStore.Url(image.Id)" alt="@image.Tags" loading="lazy" />
+                    <figcaption>
+                        @if (words[image.Id].ToList() is { Count: > 0 } used)
+                        {
+                            <span>@string.Join(", ", used)</span>
+                        }
+                        else if (deleting == image.Id)
+                        {
+                            <button type="button" class="link" @onclick="() => DeleteAsync(image)">Oui, supprimer</button>
+                            <button type="button" class="link" @onclick="() => deleting = null">Non</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="link" @onclick="() => deleting = image.Id">Supprimer</button>
+                        }
+                    </figcaption>
+                </figure>
+            }
+        </div>
+        @if (images.Count > shown)
+        {
+            <button type="button" class="secondary" @onclick="() => shown += PageSize">Plus d'images</button>
+        }
+    }
+</section>
+
+@code {
+    private const int PageSize = 48;
+
+    private List<Image>? images;
+    // The words that use each image.
+    private ILookup<Guid, string> words = Array.Empty<string>().ToLookup(_ => Guid.Empty);
+    private int shown = PageSize;
+    private Guid? deleting;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => RunAsync(LoadAsync);
+
+    private async Task LoadAsync()
+    {
+        var puzzles = await DataApi.GetPuzzlesAsync();
+        words = puzzles.SelectMany(puzzle => puzzle.ImageIds.Distinct().Select(id => (id, puzzle.Word))).ToLookup(use => use.id, use => use.Word);
+        images = await Bank.ListAsync("");
+    }
+
+    private Task DeleteAsync(Image image) => RunAsync(async () =>
+    {
+        deleting = null;
+        var deleted = await Bank.TryDeleteAsync(image.Id);
+        await LoadAsync();
+        error = deleted ? null : "Un mot utilise maintenant cette image. Elle ne peut pas être supprimée.";
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        error = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+        {
+            Logger.LogError(ex, "The image bank could not load or change its data.");
+            error = "La lecture ou la suppression a échoué. Réessayez dans quelques instants.";
+        }
+    }
+}

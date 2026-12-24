@@ -537,14 +537,6 @@ form.detached:not(.top-bar form) {
     display: none;
 }
 
-.picker summary {
-    min-height: 3rem;
-    align-content: center;
-    color: var(--accent);
-    font-weight: 700;
-    cursor: pointer;
-}
-
 .search {
     display: grid;
     gap: 0.75rem;
@@ -565,14 +557,10 @@ form.detached:not(.top-bar form) {
     aspect-ratio: 1;
     padding: 0;
     overflow: hidden;
-    border: 4px solid transparent;
+    border: 0;
     border-radius: 0.75rem;
     background: var(--line);
     cursor: pointer;
-}
-
-.results button[aria-pressed="true"] {
-    border-color: var(--accent);
 }
 
 .results img {
@@ -580,4 +568,37 @@ form.detached:not(.top-bar form) {
     width: 100%;
     height: 100%;
     object-fit: cover;
+}
+
+.picker .link[aria-pressed="true"] {
+    color: var(--ink);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.bank {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.bank figure {
+    margin: 0;
+}
+
+.bank img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 0.75rem;
+    object-fit: cover;
+}
+
+.bank figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 0.75rem;
+    min-height: 3rem;
 }

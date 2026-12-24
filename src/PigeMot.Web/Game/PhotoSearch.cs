@@ -40,6 +40,9 @@ public class PhotoSearch(HttpClient http, IMemoryCache cache, IOptions<PhotoOpti
     // Pixabay requires it, and its picture addresses stop working after the same time.
     private static readonly TimeSpan CacheTime = TimeSpan.FromHours(24);
 
+    // One search at a time, so that four pictures with the same search make one request.
+    private static readonly SemaphoreSlim Turn = new(1);
+
     public bool IsEnabled => options.Value.ApiKey.Length > 0;
 
     /// <summary>Returns a page of photos, or the reason why there are none.</summary>
@@ -51,6 +54,19 @@ public class PhotoSearch(HttpClient http, IMemoryCache cache, IOptions<PhotoOpti
         {
             return (null, $"Écrivez une recherche de {MaxQueryLength} caractères au plus.");
         }
+        await Turn.WaitAsync();
+        try
+        {
+            return await FindAsync(query, language, page);
+        }
+        finally
+        {
+            Turn.Release();
+        }
+    }
+
+    private async Task<(PhotoPage? Page, string? Error)> FindAsync(string query, string language, int page)
+    {
         var cacheKey = (nameof(PhotoSearch), query, language, page);
         if (cache.TryGetValue(cacheKey, out PhotoPage? known))
         {

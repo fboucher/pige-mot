@@ -50,6 +50,7 @@ builder.Services.AddSingleton<GameCalendar>();
 builder.Services.AddSingleton<ImageStore>();
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<GameService>();
+builder.Services.AddScoped<ImageBank>();
 builder.Services.AddScoped<PuzzleAdminService>();
 builder.Services.Configure<SuggestionOptions>(builder.Configuration.GetSection("Suggestions"));
 builder.Services.AddSingleton<PuzzleSuggester>();

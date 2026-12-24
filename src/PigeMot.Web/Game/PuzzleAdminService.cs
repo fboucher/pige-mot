@@ -2,11 +2,11 @@ using PigeMot.Web.Data;
 
 namespace PigeMot.Web.Game;
 
-/// <summary>An image of the puzzle form. The content is null when the current picture stays.</summary>
-public record ImageInput(byte[]? Content, string Source, string Author, string LicenseNotes);
+/// <summary>An image of the puzzle form: a saved image, or the content of a new one, which comes first.</summary>
+public record ImageInput(Guid? Id, byte[]? Content, string Source, string Author, string LicenseNotes);
 
 /// <summary>Creates, changes and removes puzzles. The messages it returns are shown to the admin.</summary>
-public class PuzzleAdminService(DataApiClient dataApi, ImageStore images, ILogger<PuzzleAdminService> logger)
+public class PuzzleAdminService(DataApiClient dataApi, ImageBank bank, ILogger<PuzzleAdminService> logger)
 {
     public const int ImageCount = 4;
 
@@ -18,13 +18,6 @@ public class PuzzleAdminService(DataApiClient dataApi, ImageStore images, ILogge
         {
             return wordError;
         }
-        for (var i = 0; i < ImageCount; i++)
-        {
-            if (inputs[i].Content is null)
-            {
-                return $"Choisissez l'image {i + 1}.";
-            }
-        }
         if (Prepare(inputs, out var pictures) is { } imageError)
         {
             return imageError;
@@ -34,7 +27,7 @@ public class PuzzleAdminService(DataApiClient dataApi, ImageStore images, ILogge
             return DateTaken(date);
         }
 
-        return await SaveWithImagesAsync(inputs, pictures, new Guid[ImageCount], async ids =>
+        return await SaveWithImagesAsync(inputs, pictures, async ids =>
             await dataApi.TryCreatePuzzleAsync(new(
                 Guid.NewGuid(), date, word, LetterTiles.Create(letters), ids[0], ids[1], ids[2], ids[3]))
                 ? null
@@ -71,41 +64,18 @@ public class PuzzleAdminService(DataApiClient dataApi, ImageStore images, ILogge
             return DateTaken(date);
         }
 
-        var error = await SaveWithImagesAsync(inputs, pictures, puzzle.ImageIds, async ids =>
+        return await SaveWithImagesAsync(inputs, pictures, async ids =>
             await dataApi.TryUpdatePuzzleAsync(new(
                 id, date, word, sameLetters ? puzzle.Tiles : LetterTiles.Create(letters), ids[0], ids[1], ids[2], ids[3]))
                 ? null
                 : DateTaken(date));
-        if (error is not null)
-        {
-            return error;
-        }
-
-        for (var i = 0; i < ImageCount; i++)
-        {
-            if (pictures[i] is null)
-            {
-                await dataApi.UpdateImageAsync(ToImage(puzzle.ImageIds[i], inputs[i]));
-            }
-        }
-        await RemoveImagesAsync(puzzle.ImageIds.Where((_, i) => pictures[i] is not null));
-        return null;
     }
 
-    /// <summary>Removes a puzzle nobody has played and returns null, or returns the reason why it was refused.</summary>
+    /// <summary>Removes a puzzle nobody has played, but not its images, and returns null, or returns the reason why it was refused.</summary>
     public async Task<string?> DeleteAsync(Guid id)
     {
-        if (await dataApi.GetPuzzleAsync(id) is not { } puzzle)
-        {
-            return null;
-        }
         // The database refuses it when progress refers to the puzzle.
-        if (!await dataApi.TryDeletePuzzleAsync(id))
-        {
-            return "Quelqu'un a déjà joué ce mot. Il ne peut plus être supprimé.";
-        }
-        await RemoveImagesAsync(puzzle.ImageIds);
-        return null;
+        return await dataApi.TryDeletePuzzleAsync(id) ? null : "Quelqu'un a déjà joué ce mot. Il ne peut plus être supprimé.";
     }
 
     private static string DateTaken(DateOnly date) => $"Il y a déjà un mot prévu le {French.LongDate(date)}.";
@@ -127,6 +97,10 @@ public class PuzzleAdminService(DataApiClient dataApi, ImageStore images, ILogge
         {
             if (inputs[i].Content is not { } content)
             {
+                if (inputs[i].Id is null)
+                {
+                    return $"Choisissez l'image {i + 1}.";
+                }
                 continue;
             }
             if (content.Length > ImageStore.MaxBytes)
@@ -147,13 +121,13 @@ public class PuzzleAdminService(DataApiClient dataApi, ImageStore images, ILogge
     }
 
     /// <summary>
-    /// Stores the new pictures, then saves the puzzle that refers to them.
-    /// If a later step fails, the new pictures are removed.
+    /// Stores the new pictures, saves the puzzle that refers to them, then updates the notes of the
+    /// other images. If the puzzle is not saved, the new pictures are removed.
     /// </summary>
     private async Task<string?> SaveWithImagesAsync(
-        IReadOnlyList<ImageInput> inputs, byte[]?[] pictures, IReadOnlyList<Guid> currentIds, Func<Guid[], Task<string?>> save)
+        IReadOnlyList<ImageInput> inputs, byte[]?[] pictures, Func<Guid[], Task<string?>> save)
     {
-        var ids = currentIds.ToArray();
+        var ids = new Guid[ImageCount];
         var added = new List<Guid>();
         var saved = false;
         try
@@ -163,14 +137,19 @@ public class PuzzleAdminService(DataApiClient dataApi, ImageStore images, ILogge
                 if (pictures[i] is { } picture)
                 {
                     ids[i] = Guid.NewGuid();
+                    await bank.SaveAsync(ToImage(ids[i], inputs[i]), picture);
                     added.Add(ids[i]);
-                    await images.SaveAsync(ids[i], picture);
-                    await dataApi.CreateImageAsync(ToImage(ids[i], inputs[i]));
+                }
+                else
+                {
+                    ids[i] = inputs[i].Id!.Value;
                 }
             }
-            var error = await save(ids);
-            saved = error is null;
-            return error;
+            if (await save(ids) is { } error)
+            {
+                return error;
+            }
+            saved = true;
         }
         finally
         {
@@ -179,10 +158,16 @@ public class PuzzleAdminService(DataApiClient dataApi, ImageStore images, ILogge
                 await RemoveImagesAsync(added);
             }
         }
-    }
 
-    private static Image ToImage(Guid id, ImageInput input) =>
-        new(id, input.Source.Trim(), input.Author.Trim(), input.LicenseNotes.Trim());
+        for (var i = 0; i < ImageCount; i++)
+        {
+            if (pictures[i] is null)
+            {
+                await dataApi.UpdateImageAsync(ToImage(ids[i], inputs[i]));
+            }
+        }
+        return null;
+    }
 
     private async Task RemoveImagesAsync(IEnumerable<Guid> ids)
     {
@@ -190,9 +175,7 @@ public class PuzzleAdminService(DataApiClient dataApi, ImageStore images, ILogge
         {
             try
             {
-                // The database refuses this if a puzzle uses the image after all, and the file is then kept.
-                await dataApi.DeleteImageAsync(id);
-                images.Delete(id);
+                await bank.TryDeleteAsync(id);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
             {
@@ -200,4 +183,7 @@ public class PuzzleAdminService(DataApiClient dataApi, ImageStore images, ILogge
             }
         }
     }
+
+    private static Image ToImage(Guid id, ImageInput input) =>
+        new(id, input.Source.Trim(), input.Author.Trim(), input.LicenseNotes.Trim());
 }

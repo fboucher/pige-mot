@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Mail;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
@@ -77,6 +78,43 @@ public class AccountService(DataApiClient dataApi, IPasswordHasher<User> hasher,
         cache.Remove(SessionValidator.CacheKey(userId));
         return null;
     }
+
+    /// <summary>Returns the identity a Google account signs in as, or null when its email is not allowed.</summary>
+    public async Task<ClaimsPrincipal?> FindByEmailAsync(string email) =>
+        await dataApi.GetAllowedEmailAsync(NormalizeEmail(email)) is { } allowed
+            && await dataApi.GetUserAsync(allowed.UserId) is { } user
+            ? CreatePrincipal(user)
+            : null;
+
+    /// <summary>Lets a Google account sign in as a user. Returns null, or the reason why it was refused.</summary>
+    public async Task<string?> AllowEmailAsync(string email, Guid userId)
+    {
+        email = NormalizeEmail(email);
+        if (email.Length > 254 || !MailAddress.TryCreate(email, out var parsed) || parsed.Address != email)
+        {
+            return "Cette adresse n'est pas valide.";
+        }
+        if (await dataApi.GetUserAsync(userId) is null)
+        {
+            return "Choisissez un compte.";
+        }
+        return await dataApi.TryCreateAllowedEmailAsync(new(email, userId))
+            ? null
+            : $"L'adresse « {email} » est déjà autorisée.";
+    }
+
+    /// <summary>Stops a Google account from signing in, and signs its user out everywhere.</summary>
+    public async Task RemoveEmailAsync(AllowedEmail email)
+    {
+        await dataApi.DeleteAllowedEmailAsync(email.Email);
+        if (await dataApi.GetUserAsync(email.UserId) is { } user)
+        {
+            await dataApi.UpdateSessionVersionAsync(user.Id, user.SessionVersion + 1);
+            cache.Remove(SessionValidator.CacheKey(user.Id));
+        }
+    }
+
+    private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 
     private static ClaimsPrincipal CreatePrincipal(User user) => new(new ClaimsIdentity(
         [

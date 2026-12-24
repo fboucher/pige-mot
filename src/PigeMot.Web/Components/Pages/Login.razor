@@ -2,6 +2,8 @@
 @attribute [AllowAnonymous]
 @using Microsoft.AspNetCore.Authentication
 @inject AccountService Accounts
+@inject SignInLimiter Limiter
+@inject IConfiguration Configuration
 @inject NavigationManager Navigation
 @inject ILogger<Login> Logger
 
@@ -24,6 +26,13 @@
         </label>
         <button type="submit" class="primary">Se connecter</button>
     </EditForm>
+    @if (GoogleSignIn.IsEnabled(Configuration))
+    {
+        <p class="or">ou</p>
+        @* A full page load, because this address leads to Google. *@
+        <a class="button secondary" data-enhance-nav="false"
+           href="@($"{GoogleSignIn.Path}?returnUrl={Uri.EscapeDataString(LocalUrl.OrHome(ReturnUrl))}")">Continuer avec Google</a>
+    }
 </section>
 
 @code {
@@ -38,10 +47,33 @@
     [SupplyParameterFromQuery]
     private string? ReturnUrl { get; set; }
 
-    protected override void OnInitialized() => Input ??= new();
+    [SupplyParameterFromQuery(Name = "google")]
+    private string? GoogleResult { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Input ??= new();
+        error = GoogleResult switch
+        {
+            GoogleSignIn.Refused => "Ce compte Google n'est pas autorisé. Demandez à l'administrateur d'ajouter votre adresse.",
+            GoogleSignIn.Failed => "La connexion avec Google n'a pas fonctionné. Réessayez dans quelques instants.",
+            _ => null,
+        };
+    }
 
     private async Task SignInAsync()
     {
+        error = null;
+        var address = HttpContext.Connection.RemoteIpAddress;
+        if (Limiter.Begin(address) is { } wait)
+        {
+            var minutes = (int)Math.Ceiling(wait.TotalMinutes);
+            error = $"Trop de mots de passe incorrects. Réessayez dans {minutes} minute{(minutes > 1 ? "s" : "")}.";
+            HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(wait.TotalSeconds)).ToString();
+            return;
+        }
+
         System.Security.Claims.ClaimsPrincipal? user;
         try
         {
@@ -49,6 +81,7 @@
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
+            Limiter.Undo(address);
             Logger.LogError(ex, "Could not check a password.");
             error = "Le jeu est temporairement indisponible. Réessayez dans quelques instants.";
             return;
@@ -60,13 +93,10 @@
             return;
         }
 
+        Limiter.Succeeded(address);
         await HttpContext.SignInAsync(user, new AuthenticationProperties { IsPersistent = true });
-        Navigation.NavigateTo(IsLocal(ReturnUrl) ? ReturnUrl! : "/");
+        Navigation.NavigateTo(LocalUrl.OrHome(ReturnUrl));
     }
-
-    // Only a path of this site, so that a crafted link cannot send the player elsewhere.
-    private static bool IsLocal(string? url) =>
-        url is ['/', ..] && !url.StartsWith("//") && !url.Contains('\\') && !url.Any(char.IsControl);
 
     private class LoginInput
     {

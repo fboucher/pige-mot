@@ -14,6 +14,9 @@ services:
       Coins__Solve: ${COINS_SOLVE:-10}
       Coins__RevealLetter: ${COINS_REVEAL_LETTER:-30}
       Coins__RemoveWrongLetters: ${COINS_REMOVE_WRONG_LETTERS:-40}
+      Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      TrustedProxies: ${TRUSTED_PROXIES:-}
       Demo__SeedPuzzles: ${DEMO_PUZZLES:-false}
     ports:
       - "${APP_PORT:-8080}:8080"

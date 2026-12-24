@@ -167,13 +167,23 @@ button.primary, button.secondary, a.button {
     cursor: pointer;
 }
 
-button.secondary {
+button.secondary, a.button.secondary {
     background: transparent;
     color: var(--accent);
 }
 
 button.secondary:disabled {
     visibility: hidden;
+}
+
+.or {
+    margin: 0.75rem 0;
+    color: var(--muted);
+    text-align: center;
+}
+
+.card.narrow a.button {
+    width: 100%;
 }
 
 .choices {
@@ -470,8 +480,22 @@ th, td {
     content: "Une erreur s'est produite.";
 }
 
-/* A phone: hints side by side, with their price below. */
+/* A phone: a header on one line, and hints side by side with their price below. */
 @media (max-width: 30rem) {
+    .top-bar, .top-bar nav {
+        gap: 0;
+        padding: 0 0.25rem;
+    }
+
+    .top-bar a, .top-bar button.link {
+        padding: 0 0.4rem;
+        font-size: 0.9rem;
+    }
+
+    .top-bar .brand {
+        font-size: 1.1rem;
+    }
+
     .actions button {
         flex: 1 1 9rem;
         flex-direction: column;

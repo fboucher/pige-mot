@@ -7,6 +7,9 @@ namespace PigeMot.Web.Data;
 public record User(Guid Id, string Username, string NormalizedUsername, string PasswordHash, string Role, int StartingCoins,
     int SessionVersion = 0);
 
+/// <summary>A Google account that may sign in as a user. The email is in lower case.</summary>
+public record AllowedEmail(string Email, Guid UserId);
+
 public record Image(Guid Id, string Source, string Author, string LicenseNotes);
 
 public record Puzzle(

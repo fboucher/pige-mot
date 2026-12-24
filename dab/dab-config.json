@@ -35,11 +35,28 @@
               "action": "update",
               "fields": {
                 "include": [
-                  "password_hash",
+                  "id",
+                "password_hash",
                   "session_version"
                 ]
               }
             }
+          ]
+        }
+      ]
+    },
+    "AllowedEmail": {
+      "source": {
+        "object": "public.allowed_emails",
+        "type": "table"
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "create",
+            "read",
+            "delete"
           ]
         }
       ]

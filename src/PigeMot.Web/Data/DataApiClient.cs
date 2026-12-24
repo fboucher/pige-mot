@@ -33,6 +33,19 @@ public class DataApiClient(HttpClient http)
     public Task UpdatePasswordAsync(Guid userId, string passwordHash, int sessionVersion) =>
         UpdateAsync($"User/id/{userId}", new { PasswordHash = passwordHash, SessionVersion = sessionVersion });
 
+    public Task<List<AllowedEmail>> GetAllowedEmailsAsync() => GetAsync<AllowedEmail>($"AllowedEmail?$orderby=email&$first={ListLimit}");
+
+    public Task<AllowedEmail?> GetAllowedEmailAsync(string email) =>
+        GetOneAsync<AllowedEmail>($"AllowedEmail?$filter={Filter($"email eq {Quote(email)}")}");
+
+    /// <summary>Returns false when the email is already allowed.</summary>
+    public Task<bool> TryCreateAllowedEmailAsync(AllowedEmail email) => TryCreateAsync("AllowedEmail", email);
+
+    public Task DeleteAllowedEmailAsync(string email) => DeleteAsync($"AllowedEmail/email/{Uri.EscapeDataString(email)}");
+
+    public Task UpdateSessionVersionAsync(Guid userId, int sessionVersion) =>
+        UpdateAsync($"User/id/{userId}", new { SessionVersion = sessionVersion });
+
     public Task<Puzzle?> GetPuzzleAsync(Guid id) => GetOneAsync<Puzzle>($"Puzzle/id/{id}");
 
     // Data API Builder only accepts a full timestamp here, even for a date column.
@@ -94,9 +107,12 @@ public class DataApiClient(HttpClient http)
         }
     }
 
-    public async Task DeleteImageAsync(Guid id)
+    public Task DeleteImageAsync(Guid id) => DeleteAsync($"Image/id/{id}");
+
+    /// <summary>Deletes a row. Does nothing when it is already gone.</summary>
+    private async Task DeleteAsync(string url)
     {
-        using var response = await http.DeleteAsync($"Image/id/{id}");
+        using var response = await http.DeleteAsync(url);
         if (response.StatusCode != HttpStatusCode.NotFound)
         {
             response.EnsureSuccessStatusCode();

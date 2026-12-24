@@ -24,7 +24,9 @@ builder.Services.AddDataProtection()
     .SetApplicationName("PigeMot")
     .PersistKeysToFileSystem(new DirectoryInfo(builder.Configuration["Keys:Path"] ?? "/data/keys"));
 
+builder.Services.AddTrustedProxies(builder.Configuration["TrustedProxies"]);
 builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<SignInLimiter>();
 builder.Services.AddScoped<SessionValidator>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -36,7 +38,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.ExpireTimeSpan = TimeSpan.FromDays(365);
         options.SlidingExpiration = true;
         options.EventsType = typeof(SessionValidator);
-    });
+    })
+    .AddGoogleSignIn(builder.Configuration);
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 
@@ -54,6 +57,7 @@ var app = builder.Build();
 await StartupData.SeedAsync(app.Services);
 
 // Configure the HTTP request pipeline.
+app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
@@ -82,6 +86,8 @@ app.MapPost("/deconnexion", async (HttpContext context, [FromForm] string? _) =>
     await context.SignOutAsync();
     return Results.LocalRedirect("/connexion");
 });
+
+app.MapGoogleSignIn();
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

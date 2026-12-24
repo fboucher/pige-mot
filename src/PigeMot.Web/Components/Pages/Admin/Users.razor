@@ -3,6 +3,7 @@
 @inject AccountService Accounts
 @inject DataApiClient DataApi
 @inject GameCalendar Calendar
+@inject IConfiguration Configuration
 @inject ILogger<Users> Logger
 
 <PageTitle>Utilisateurs - Pige-Mot</PageTitle>
@@ -56,6 +57,44 @@
         </tbody>
     </table>
 
+    @if (GoogleSignIn.IsEnabled(Configuration))
+    {
+        <h2>Connexion avec Google</h2>
+        <p>Une adresse autorisée se connecte au compte choisi, avec les mêmes mots et les mêmes pièces qu'avec le mot de passe.</p>
+        <table>
+            <thead><tr><th>Adresse</th><th>Compte</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var allowed in emails)
+                {
+                    <tr @key="allowed.Email">
+                        <td>@allowed.Email</td>
+                        <td>@users.Find(user => user.Id == allowed.UserId)?.Username</td>
+                        <td><button type="button" class="link" disabled="@saving" @onclick="() => RemoveEmailAsync(allowed)">Retirer</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <form @onsubmit="AllowEmailAsync">
+            <div class="columns">
+                <label>
+                    Adresse du compte Google
+                    <input @bind="email" type="email" autocomplete="off" required maxlength="254" />
+                </label>
+                <label>
+                    Compte
+                    <select @bind="emailUserId">
+                        <option value="@Guid.Empty">Choisir</option>
+                        @foreach (var user in users)
+                        {
+                            <option value="@user.Id">@user.Username</option>
+                        }
+                    </select>
+                </label>
+            </div>
+            <button type="submit" class="primary" disabled="@saving">Autoriser</button>
+        </form>
+    }
+
     @if (resetting is not null)
     {
         <h2>Nouveau mot de passe pour « @resetting.Username »</h2>
@@ -84,13 +123,48 @@
     private List<Puzzle>? upcoming;
     private User? resetting;
     private string newPassword = "";
+    private List<AllowedEmail> emails = [];
+    private string email = "";
+    private Guid emailUserId;
 
     protected override Task OnInitializedAsync() => RunAsync(LoadAsync);
 
     private async Task LoadAsync()
     {
         users = await DataApi.GetUsersAsync();
+        emails = await DataApi.GetAllowedEmailsAsync();
         upcoming = await DataApi.GetPuzzlesFromAsync(Calendar.Today);
+    }
+
+    private async Task AllowEmailAsync()
+    {
+        saving = true;
+        error = success = null;
+        await RunAsync(async () =>
+        {
+            error = await Accounts.AllowEmailAsync(email, emailUserId);
+            if (error is null)
+            {
+                success = $"L'adresse « {email.Trim()} » est autorisée.";
+                email = "";
+                emailUserId = Guid.Empty;
+                await LoadAsync();
+            }
+        });
+        saving = false;
+    }
+
+    private async Task RemoveEmailAsync(AllowedEmail allowed)
+    {
+        saving = true;
+        error = success = null;
+        await RunAsync(async () =>
+        {
+            await Accounts.RemoveEmailAsync(allowed);
+            success = $"L'adresse « {allowed.Email} » est retirée. Ce compte est déconnecté de tous ses appareils.";
+            await LoadAsync();
+        });
+        saving = false;
     }
 
     private void StartReset(User user)

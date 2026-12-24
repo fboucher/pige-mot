@@ -1,0 +1,123 @@
+@* Searches Pixabay for one picture of a puzzle. The page renders the form named FormId outside its own
+   form, because forms cannot be nested. With it, Enter searches instead of saving the puzzle. *@
+@inject PhotoSearch Photos
+
+<details class="picker">
+    <summary>Chercher une photo</summary>
+    <div class="search">
+        <label>
+            Recherche
+            <input @bind="query" form="@FormId" type="search" autocomplete="off" required maxlength="@PhotoSearch.MaxQueryLength" />
+        </label>
+        <label>
+            Langue
+            <select @bind="language" form="@FormId">
+                <option value="fr">Français</option>
+                <option value="en">Anglais</option>
+            </select>
+        </label>
+        <button type="submit" form="@FormId" class="secondary">Chercher</button>
+    </div>
+
+    @if (error is not null)
+    {
+        <p class="message error" role="alert">@error</p>
+    }
+    @if (photos is not null)
+    {
+        @if (photos.Count == 0)
+        {
+            <p role="status">Aucune photo trouvée.</p>
+        }
+        <div class="results">
+            @foreach (var photo in photos)
+            {
+                <button @key="photo.Id" type="button" aria-pressed="@(photo.Id == Chosen?.Id ? "true" : "false")" @onclick="() => OnChosen.InvokeAsync(photo)">
+                    <img src="@photo.PreviewUrl" alt="@photo.Tags" loading="lazy" />
+                </button>
+            }
+        </div>
+        @if (hasMore)
+        {
+            <button type="button" class="secondary" disabled="@busy" @onclick="LoadMoreAsync">Plus de photos</button>
+        }
+        <p><small>Photos de <a href="https://pixabay.com/" target="_blank" rel="noopener noreferrer">Pixabay</a></small></p>
+    }
+</details>
+
+@code {
+    private string query = "", language = "fr";
+    // What the shown photos answer, which the fields may no longer say.
+    private (string Query, string Language) shown;
+    private List<Photo>? photos;
+    private int page;
+    private bool hasMore, busy;
+    private string? error, appliedTerm;
+
+    [Parameter, EditorRequired]
+    public string FormId { get; set; } = "";
+
+    /// <summary>A search in English to start from, or null.</summary>
+    [Parameter]
+    public string? Term { get; set; }
+
+    [Parameter]
+    public Photo? Chosen { get; set; }
+
+    [Parameter]
+    public EventCallback<Photo> OnChosen { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (Term == appliedTerm)
+        {
+            return;
+        }
+        appliedTerm = Term;
+        if (query == "" && Term is not null)
+        {
+            (query, language) = (Term, "en");
+        }
+    }
+
+    public Task SearchAsync()
+    {
+        shown = (query, language);
+        photos = null;
+        page = 0;
+        hasMore = false;
+        return LoadAsync();
+    }
+
+    private Task LoadMoreAsync() => LoadAsync();
+
+    // The page calls SearchAsync, so Blazor would not refresh this component by itself.
+    private async Task LoadAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+        busy = true;
+        error = null;
+        StateHasChanged();
+        var asked = shown;
+        (var found, error) = await Photos.SearchAsync(asked.Query, asked.Language, page + 1);
+        busy = false;
+        if (asked != shown)
+        {
+            // Another search was made in the meantime.
+            await LoadAsync();
+            return;
+        }
+        if (found is not null)
+        {
+            page++;
+            hasMore = found.HasMore;
+            photos ??= [];
+            // The results can shift between two pages, and a photo must not appear twice.
+            photos.AddRange(found.Photos.ExceptBy(photos.Select(photo => photo.Id), photo => photo.Id));
+        }
+        StateHasChanged();
+    }
+}

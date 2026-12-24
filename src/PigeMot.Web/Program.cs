@@ -54,6 +54,12 @@ builder.Services.AddScoped<PuzzleAdminService>();
 builder.Services.Configure<SuggestionOptions>(builder.Configuration.GetSection("Suggestions"));
 builder.Services.AddSingleton<PuzzleSuggester>();
 builder.Services.AddScoped<WordIdeaService>();
+builder.Services.Configure<PhotoOptions>(builder.Configuration.GetSection("Photos"));
+builder.Services.AddHttpClient<PhotoSearch>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(20);
+    client.MaxResponseContentBufferSize = ImageStore.MaxBytes;
+});
 
 var app = builder.Build();
 

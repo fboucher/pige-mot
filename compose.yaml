@@ -19,6 +19,7 @@ services:
       Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
       Suggestions__ApiKey: ${ANTHROPIC_API_KEY:-}
       Suggestions__Model: ${ANTHROPIC_MODEL:-}
+      Photos__ApiKey: ${PIXABAY_API_KEY:-}
       TrustedProxies: ${TRUSTED_PROXIES:-}
       Demo__SeedPuzzles: ${DEMO_PUZZLES:-false}
     ports:

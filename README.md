@@ -43,7 +43,7 @@ Data lives in three named volumes. They survive `docker compose down` and rebuil
 
 ## Change the database
 
-Add a numbered script to `db/migrations`. It runs once on each database, at the next `docker compose up`. Never edit a script that has already run. If the app needs a new table, add it to `dab/dab-config.json` too.
+Add a numbered script to `db/migrations`. It runs once on each database, at the next `docker compose up --build`. Never edit a script that has already run. If the app needs a new table, add it to `dab/dab-config.json` too.
 
 ## Run the tests
 

@@ -1,18 +1,37 @@
 # Deploy behind Traefik and Cloudflare
 
-`compose.deploy.yaml` connects the app to a Traefik that already runs on the server. Only the app joins Traefik's network. Data API Builder and PostgreSQL stay on their internal network, and no port is published.
+A server needs two files in one directory: `compose.yaml` and `.env`. Everything else comes from Docker Hub.
 
-## 1. Settings
+[`deploy/compose.yaml`](../deploy/compose.yaml) runs the game and its [backups](backup.md), and connects the app to a Traefik that already runs on the server. Only the app joins Traefik's network. Data API Builder and PostgreSQL stay on their internal network, and no port is published.
 
-In `.env` on the server, on top of the settings of [.env.example](../.env.example):
+## 1. Files and settings
+
+On the server, create the directory and download the two files of the [release](https://github.com/fboucher/pige-mot/releases) to run:
+
+```bash
+mkdir pige-mot && cd pige-mot
+```
+
+```bash
+curl -fsSL -o compose.yaml https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.0/deploy/compose.yaml
+```
+
+```bash
+curl -fsSL -o .env https://raw.githubusercontent.com/fboucher/pige-mot/v0.3.0/.env.example
+```
+
+In `.env`, change the passwords, then set these values:
 
 ```dotenv
+PIGE_MOT_VERSION=0.3.0
 APP_HOST=pige-mot.example.com
 TRAEFIK_NETWORK=traefik
-# Traefik's HTTPS entry point (default: websecure).
-TRAEFIK_ENTRYPOINT=websecure
 TRUSTED_PROXIES=172.18.0.0/16,<Cloudflare's networks>
+# On a different disk than Docker. Create the directory first.
+BACKUP_DIR=/mnt/backups/pige-mot
 ```
+
+If they differ from the defaults, also set `TRAEFIK_ENTRYPOINT`, the HTTPS entry point of Traefik (`websecure`), and `TRAEFIK_CERTRESOLVER`, its certificate resolver (none).
 
 `TRUSTED_PROXIES` tells the app which addresses are proxies, so that it finds the player's real address behind them. List:
 
@@ -36,8 +55,6 @@ entryPoints:
 
 With a Cloudflare Tunnel, `cloudflared` connects to Traefik instead of Cloudflare's servers. Trust the address or network of `cloudflared` in both places.
 
-If Traefik gets its certificates from a resolver, add the label `traefik.http.routers.pige-mot.tls.certresolver` to `compose.deploy.yaml`.
-
 ## 3. Cloudflare
 
 - Point the host name to the server or tunnel, with the proxy on.
@@ -46,37 +63,17 @@ If Traefik gets its certificates from a resolver, add the label `traefik.http.ro
 
 ## 4. Start and update
 
-Set up [backups](backup.md) first. Then choose a [release](https://github.com/fboucher/pige-mot/releases) and set its number in `.env`, without the "v":
-
-```dotenv
-PIGE_MOT_VERSION=0.2.0
-```
-
-Get the files of the same release. The Compose files and the database scripts come from there:
-
 ```bash
-git fetch --tags
+docker compose pull
 ```
 
 ```bash
-git checkout v0.2.0
+docker compose up -d
 ```
 
-Download the images from Docker Hub, then start everything:
+To install an update, set the new number in `PIGE_MOT_VERSION`, download `compose.yaml` again from that release, then run the same two commands. Keep `.env`. All settings are there, so `compose.yaml` never needs an edit.
 
-```bash
-docker compose -f compose.yaml -f compose.backup.yaml -f compose.deploy.yaml pull
-```
-
-```bash
-docker compose -f compose.yaml -f compose.backup.yaml -f compose.deploy.yaml up -d --no-build
-```
-
-The same steps install an update. The version at the bottom of the app shows which release is running.
-
-To run code that is not released yet, replace the last two commands with `up -d --build`.
-
-New database scripts run by themselves. Sessions and progress survive an update.
+New database scripts run by themselves. Sessions and progress survive an update. The version at the bottom of the app shows which release is running.
 
 ## 5. Check
 

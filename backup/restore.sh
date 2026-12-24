@@ -1,143 +1,71 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+# Replaces the live database and images with those of one backup. See docs/backup.md.
+set -eu
 
-usage() {
-    cat <<'EOF'
-Usage: ./backup/restore.sh <backup-directory>
+BACKUP_ROOT="${BACKUP_ROOT:-/backups}"
+IMAGES_DIR="${IMAGES_DIR:-/data/images}"
+# User of the app image, which must be able to read and write the restored images.
+IMAGES_OWNER="${IMAGES_OWNER:-1654:1654}"
+DB_NAME="${PGDATABASE:-pigemot}"
+NEW_DB="${DB_NAME}_restore"
 
-Restores a Pige-Mot backup (PostgreSQL database and images volume) into the
-Docker Compose project configured in the current repository.
-
-Options:
-  -h, --help    Show this help message
-EOF
+fail() {
+    echo "ERROR: $*" >&2
+    exit 1
 }
 
-if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
-    usage
-    exit 0
-fi
-
 if [ "$#" -ne 1 ]; then
-    usage >&2
+    echo "Usage: docker compose run --rm restore <backup name>"
+    echo "Backups:"
+    for dir in "$BACKUP_ROOT"/pigemot-backup-*; do
+        [ -d "$dir" ] && echo "  $(basename "$dir")"
+    done
     exit 1
 fi
 
-BACKUP_PATH="$1"
-DB_DUMP="${BACKUP_PATH}/db.dump"
-IMAGES_ARCHIVE="${BACKUP_PATH}/images.tar.gz"
+# Also accepts the path of the backup on the server.
+source_dir="${BACKUP_ROOT}/$(basename "$1")"
+dump="${source_dir}/db.dump"
+images="${source_dir}/images.tar.gz"
 
-if [ ! -d "$BACKUP_PATH" ]; then
-    echo "ERROR: Backup directory not found: ${BACKUP_PATH}" >&2
-    exit 1
-fi
+[ -r "$dump" ] || fail "Database dump not found or not readable: ${dump}"
+[ -r "$images" ] || fail "Images archive not found or not readable: ${images}"
+pg_restore --list "$dump" >/dev/null || fail "Database dump is corrupt: ${dump}"
+tar -tzf "$images" >/dev/null || fail "Images archive is corrupt: ${images}"
 
-if [ ! -r "$DB_DUMP" ]; then
-    echo "ERROR: Database dump not found or not readable: ${DB_DUMP}" >&2
-    exit 1
-fi
-
-if [ ! -r "$IMAGES_ARCHIVE" ]; then
-    echo "ERROR: Images archive not found or not readable: ${IMAGES_ARCHIVE}" >&2
-    exit 1
-fi
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-cd "$REPO_ROOT"
-
-COMPOSE_ARGS=(-f compose.yaml)
-if [ -f compose.backup.yaml ]; then
-    COMPOSE_ARGS+=(-f compose.backup.yaml)
-fi
-
-PROJECT_NAME="$(docker compose "${COMPOSE_ARGS[@]}" config 2>/dev/null | awk '/^name:/ {print $2; exit}')"
-if [ -z "$PROJECT_NAME" ]; then
-    echo "ERROR: Could not determine Docker Compose project name (check .env and compose files)" >&2
-    exit 1
-fi
-
-DB_NAME="pigemot"
-DB_USER="pigemot"
-IMAGES_VOLUME="${PROJECT_NAME}_images"
-
-echo "Validating images archive..."
-if ! tar -tzf "$IMAGES_ARCHIVE" >/dev/null 2>&1; then
-    echo "ERROR: Images archive is corrupt or unreadable: ${IMAGES_ARCHIVE}" >&2
-    exit 1
-fi
+# A running service has a name on the Docker network.
+for service in app dab; do
+    if getent hosts "$service" >/dev/null; then
+        fail "'${service}' is running. Stop the game first: docker compose stop app dab backup"
+    fi
+done
 
 cat <<EOF
 
-WARNING: This restore will permanently REPLACE live data:
-  Compose project : ${PROJECT_NAME}
-  Database        : ${DB_NAME}
-  Images volume   : ${IMAGES_VOLUME}
-  Backup source   : ${BACKUP_PATH}
+WARNING: this permanently REPLACES live data:
+  Compose project : ${PROJECT_NAME:-unknown}
+  Database        : ${DB_NAME}, and all puzzle images
+  Backup          : $(basename "$source_dir")
 
-All running services in '${PROJECT_NAME}' will be stopped during the restore.
 EOF
+printf 'Type the database name (%s) to continue: ' "$DB_NAME"
+read -r confirmation || confirmation=""
+[ "$confirmation" = "$DB_NAME" ] || fail "Restore cancelled. Nothing was changed."
 
-printf "Type the database name (%s) to continue: " "$DB_NAME"
-read -r confirmation
-if [ "$confirmation" != "$DB_NAME" ]; then
-    echo "Restore cancelled."
-    exit 1
-fi
+# The live database is replaced only after the whole dump has been restored next to it.
+echo "Restoring the database..."
+export PGOPTIONS='--client-min-messages=warning'
+psql -v ON_ERROR_STOP=1 -q -d postgres \
+    -c "DROP DATABASE IF EXISTS ${NEW_DB} WITH (FORCE)" \
+    -c "CREATE DATABASE ${NEW_DB}"
+pg_restore -d "$NEW_DB" --no-owner --no-privileges --exit-on-error --single-transaction "$dump"
+psql -v ON_ERROR_STOP=1 -q -d postgres \
+    -c "DROP DATABASE IF EXISTS ${DB_NAME} WITH (FORCE)" \
+    -c "ALTER DATABASE ${NEW_DB} RENAME TO ${DB_NAME}"
 
-echo "Stopping services in project '${PROJECT_NAME}'..."
-docker compose "${COMPOSE_ARGS[@]}" stop
+echo "Restoring the images..."
+find "$IMAGES_DIR" -mindepth 1 -delete
+tar -xzf "$images" -C "$IMAGES_DIR"
+chown -R "$IMAGES_OWNER" "$IMAGES_DIR"
 
-echo "Starting PostgreSQL ('db') only and waiting for it to be healthy..."
-docker compose "${COMPOSE_ARGS[@]}" up -d --wait db
-
-echo "Validating database dump with PostgreSQL 18 pg_restore..."
-if ! docker compose "${COMPOSE_ARGS[@]}" exec -T db pg_restore --list < "$DB_DUMP" >/dev/null 2>&1; then
-    echo "ERROR: Database dump is corrupt or unreadable: ${DB_DUMP}" >&2
-    exit 1
-fi
-
-echo "Recreating empty database '${DB_NAME}'..."
-docker compose "${COMPOSE_ARGS[@]}" exec -T db psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d postgres <<SQL
-SELECT pg_terminate_backend(pid)
-FROM pg_stat_activity
-WHERE datname = '${DB_NAME}' AND pid <> pg_backend_pid();
-DROP DATABASE IF EXISTS ${DB_NAME};
-CREATE DATABASE ${DB_NAME} OWNER ${DB_USER};
-SQL
-
-echo "Restoring database '${DB_NAME}'..."
-docker compose "${COMPOSE_ARGS[@]}" exec -T db \
-    pg_restore -U "$DB_USER" -d "$DB_NAME" --no-owner --no-privileges --exit-on-error --single-transaction \
-    < "$DB_DUMP"
-
-echo "Ensuring '${IMAGES_VOLUME}' volume exists..."
-docker compose "${COMPOSE_ARGS[@]}" create app >/dev/null
-
-# Determine the app user's UID:GID so the app can read and write restored images.
-APP_OWNER="${IMAGES_OWNER:-}"
-if [ -z "$APP_OWNER" ]; then
-    APP_IMAGE="$(docker compose "${COMPOSE_ARGS[@]}" images -q app 2>/dev/null | head -n 1 || true)"
-    if [ -n "$APP_OWNER" ]; then
-        :
-    elif [ -n "$APP_IMAGE" ]; then
-        APP_UID_VAL="$(docker image inspect "$APP_IMAGE" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | awk -F= '$1 == "APP_UID" {print $2; exit}')"
-        if [ -n "$APP_UID_VAL" ]; then
-            APP_OWNER="${APP_UID_VAL}:${APP_UID_VAL}"
-        fi
-    fi
-fi
-APP_OWNER="${APP_OWNER:-1654:1654}"
-
-echo "Restoring images volume '${IMAGES_VOLUME}' (owner ${APP_OWNER})..."
-docker run --rm -i \
-    -v "${IMAGES_VOLUME}:/data/images" \
-    postgres:18-alpine \
-    sh -eu -c 'find /data/images -mindepth 1 -delete && tar -xzf - -C /data/images && chown -R "$1" /data/images' \
-    _ "$APP_OWNER" \
-    < "$IMAGES_ARCHIVE"
-
-echo "Starting all services in project '${PROJECT_NAME}'..."
-docker compose "${COMPOSE_ARGS[@]}" up -d --wait
-
-echo "Restore complete."
+echo "Restore complete. Start the game again: docker compose up -d"

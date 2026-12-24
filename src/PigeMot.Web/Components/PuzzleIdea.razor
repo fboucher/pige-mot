@@ -17,6 +17,9 @@
     [Parameter, EditorRequired]
     public string? Word { get; set; }
 
+    [Parameter]
+    public EventCallback<WordIdea> OnFound { get; set; }
+
     protected override async Task OnParametersSetAsync()
     {
         if (Word == loaded)
@@ -37,6 +40,10 @@
         {
             // The form works without the search terms.
             Logger.LogWarning(ex, "Could not load the idea for a word.");
+        }
+        if (idea is not null)
+        {
+            await OnFound.InvokeAsync(idea);
         }
     }
 }

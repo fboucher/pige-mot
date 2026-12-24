@@ -2,6 +2,7 @@ name: pige-mot
 
 services:
   app:
+    image: fboucher/pige-mot:${PIGE_MOT_VERSION:-latest}
     build:
       context: .
       dockerfile: src/PigeMot.Web/Dockerfile
@@ -18,6 +19,7 @@ services:
       Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
       Suggestions__ApiKey: ${ANTHROPIC_API_KEY:-}
       Suggestions__Model: ${ANTHROPIC_MODEL:-}
+      Photos__ApiKey: ${PIXABAY_API_KEY:-}
       TrustedProxies: ${TRUSTED_PROXIES:-}
       Demo__SeedPuzzles: ${DEMO_PUZZLES:-false}
     ports:
@@ -33,6 +35,7 @@ services:
         condition: service_healthy
 
   dab:
+    image: fboucher/pige-mot-dab:${PIGE_MOT_VERSION:-latest}
     build:
       context: .
       dockerfile: dab/Dockerfile

@@ -1,7 +1,6 @@
 @page "/admin/mots"
 @rendermode ConnectedOnly
 @inject DataApiClient DataApi
-@inject GameCalendar Calendar
 @inject ILogger<Puzzles> Logger
 
 <PageTitle>Mots - Pige-Mot</PageTitle>
@@ -9,7 +8,7 @@
 <section class="card">
     <h1>Mots</h1>
 
-    <LowStockWarning Today="today" Puzzles="upcoming" />
+    <LowStockWarning Stock="stock" />
     @if (error is not null)
     {
         <p class="message error" role="alert">@error</p>
@@ -17,78 +16,59 @@
 
     <p><a class="button primary" href="/admin/mots/nouveau">Créer un mot</a> <a class="button secondary" href="/admin/images">Banque d'images</a></p>
 
-    <h2>Mots prévus</h2>
-    <table>
-        <thead><tr><th>Date</th><th>Mot</th><th>Images</th></tr></thead>
-        <tbody>
-            @foreach (var row in schedule)
-            {
-                @if (row.Puzzle is { } puzzle)
-                {
-                    @PuzzleRow(puzzle)
-                }
-                else
-                {
-                    <tr @key="row.From" class="empty-days">
-                        <td>
-                            @French.LongDate(row.From)
-                            @if (row.To > row.From)
-                            {
-                                <text> au @French.LongDate(row.To)</text>
-                            }
-                        </td>
-                        <td>Aucun mot</td>
-                        <td><a href="@($"/admin/mots/nouveau?date={row.From:yyyy-MM-dd}")">Créer un mot</a></td>
-                    </tr>
-                }
-            }
-        </tbody>
-    </table>
-
-    @if (past.Count > 0)
+    @if (stock is not null)
     {
-        <h2>Mots passés</h2>
+        <p>@stock.Total mot(s) en jeu. Chaque joueur les reçoit dans un ordre au hasard.</p>
+        <label>
+            Chercher un mot ou un numéro
+            <input @bind="search" @bind:event="oninput" type="search" autocomplete="off" />
+        </label>
         <table>
-            <thead><tr><th>Date</th><th>Mot</th><th>Images</th></tr></thead>
+            <thead><tr><th>N°</th><th>Mot</th><th>Images</th></tr></thead>
             <tbody>
-                @foreach (var puzzle in past)
+                @foreach (var puzzle in Found.Take(Shown))
                 {
-                    @PuzzleRow(puzzle)
+                    <tr @key="puzzle.Id">
+                        <td>@puzzle.Number</td>
+                        <td><a href="@($"/admin/mots/{puzzle.Id}")">@puzzle.Word</a> @(puzzle.Retired ? "(retiré)" : "")</td>
+                        <td>
+                            <span class="thumbnails">
+                                @foreach (var id in puzzle.ImageIds)
+                                {
+                                    <img src="@ImageStore.Url(id)" alt="" loading="lazy" />
+                                }
+                            </span>
+                        </td>
+                    </tr>
                 }
             </tbody>
         </table>
+        @if (Found.Count() > Shown)
+        {
+            <p>Les @Shown plus récents sont affichés. Cherchez un mot ou un numéro pour voir les autres.</p>
+        }
     }
 </section>
 
 @code {
-    private DateOnly today;
-    private string? error;
-    private List<Puzzle>? upcoming;
-    private List<ScheduleRow> schedule = [];
-    private List<Puzzle> past = [];
+    private const int Shown = 50;
 
-    private RenderFragment PuzzleRow(Puzzle puzzle) =>
-        @<tr @key="puzzle.Id">
-            <td>@French.LongDate(puzzle.PlayDate) @(puzzle.PlayDate == today ? "(aujourd'hui)" : "")</td>
-            <td><a href="@($"/admin/mots/{puzzle.Id}")">@puzzle.Word</a></td>
-            <td>
-                <span class="thumbnails">
-                    @foreach (var id in puzzle.ImageIds)
-                    {
-                        <img src="@ImageStore.Url(id)" alt="" loading="lazy" />
-                    }
-                </span>
-            </td>
-        </tr>;
+    private string search = "";
+    private string? error;
+    private PuzzleStock? stock;
+    private List<Puzzle> puzzles = [];
+
+    private IEnumerable<Puzzle> Found => string.IsNullOrWhiteSpace(search)
+        ? puzzles
+        : puzzles.Where(puzzle => puzzle.Word.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)
+            || puzzle.Number.ToString() == search.Trim());
 
     protected override async Task OnInitializedAsync()
     {
-        today = Calendar.Today;
         try
         {
-            upcoming = await DataApi.GetPuzzlesFromAsync(today);
-            schedule = Schedule.Build(today, upcoming);
-            past = await DataApi.GetPuzzlesBeforeAsync(today);
+            puzzles = await DataApi.GetPuzzlesAsync();
+            stock = await DataApi.GetPuzzleStockAsync();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {

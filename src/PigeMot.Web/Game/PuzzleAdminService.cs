@@ -11,7 +11,7 @@ public class PuzzleAdminService(DataApiClient dataApi, ImageBank bank, ILogger<P
     public const int ImageCount = 4;
 
     /// <summary>Creates a puzzle and returns null, or returns the reason why it was refused.</summary>
-    public async Task<string?> CreateAsync(string word, DateOnly date, IReadOnlyList<ImageInput> inputs)
+    public async Task<string?> CreateAsync(string word, IReadOnlyList<ImageInput> inputs)
     {
         word = word.Trim().Normalize();
         if (CheckWord(word, out var letters) is { } wordError)
@@ -22,23 +22,16 @@ public class PuzzleAdminService(DataApiClient dataApi, ImageBank bank, ILogger<P
         {
             return imageError;
         }
-        if (await dataApi.GetPuzzleByDateAsync(date) is not null)
-        {
-            return DateTaken(date);
-        }
-
-        return await SaveWithImagesAsync(inputs, pictures, async ids =>
-            await dataApi.TryCreatePuzzleAsync(new(
-                Guid.NewGuid(), date, word, LetterTiles.Create(letters), ids[0], ids[1], ids[2], ids[3]))
-                ? null
-                : DateTaken(date));
+        await SaveWithImagesAsync(inputs, pictures, ids => dataApi.CreatePuzzleAsync(new(
+            Guid.NewGuid(), word, LetterTiles.Create(letters), ids[0], ids[1], ids[2], ids[3])));
+        return null;
     }
 
     /// <summary>
     /// Changes a puzzle and returns null, or returns the reason why it was refused. Once someone has
-    /// played it, its letters and date stay, so that the saved progress keeps its meaning.
+    /// played it, its letters stay, so that the saved progress keeps its meaning.
     /// </summary>
-    public async Task<string?> UpdateAsync(Guid id, string word, DateOnly date, IReadOnlyList<ImageInput> inputs)
+    public async Task<string?> UpdateAsync(Guid id, string word, IReadOnlyList<ImageInput> inputs)
     {
         word = word.Trim().Normalize();
         if (CheckWord(word, out var letters) is { } wordError)
@@ -55,30 +48,22 @@ public class PuzzleAdminService(DataApiClient dataApi, ImageBank bank, ILogger<P
         }
 
         var sameLetters = letters == WordLetters.Convert(puzzle.Word);
-        if ((!sameLetters || date != puzzle.PlayDate) && await dataApi.HasProgressAsync(id))
+        if (!sameLetters && await dataApi.HasProgressAsync(id))
         {
-            return "Quelqu'un a déjà joué ce mot. Vous pouvez changer ses images et ses accents, mais pas ses lettres ni sa date.";
-        }
-        if (date != puzzle.PlayDate && await dataApi.GetPuzzleByDateAsync(date) is not null)
-        {
-            return DateTaken(date);
+            return "Quelqu'un a déjà joué ce mot. Vous pouvez changer ses images et ses accents, mais pas ses lettres.";
         }
 
-        return await SaveWithImagesAsync(inputs, pictures, async ids =>
-            await dataApi.TryUpdatePuzzleAsync(new(
-                id, date, word, sameLetters ? puzzle.Tiles : LetterTiles.Create(letters), ids[0], ids[1], ids[2], ids[3]))
-                ? null
-                : DateTaken(date));
+        await SaveWithImagesAsync(inputs, pictures, ids => dataApi.UpdatePuzzleAsync(new(
+            id, word, sameLetters ? puzzle.Tiles : LetterTiles.Create(letters), ids[0], ids[1], ids[2], ids[3])));
+        return null;
     }
 
     /// <summary>Removes a puzzle nobody has played, but not its images, and returns null, or returns the reason why it was refused.</summary>
     public async Task<string?> DeleteAsync(Guid id)
     {
         // The database refuses it when progress refers to the puzzle.
-        return await dataApi.TryDeletePuzzleAsync(id) ? null : "Quelqu'un a déjà joué ce mot. Il ne peut plus être supprimé.";
+        return await dataApi.TryDeletePuzzleAsync(id) ? null : "Quelqu'un a déjà joué ce mot. Il ne peut pas être supprimé, mais vous pouvez le retirer du jeu.";
     }
-
-    private static string DateTaken(DateOnly date) => $"Il y a déjà un mot prévu le {French.LongDate(date)}.";
 
     private static string? CheckWord(string word, out string letters)
     {
@@ -124,8 +109,8 @@ public class PuzzleAdminService(DataApiClient dataApi, ImageBank bank, ILogger<P
     /// Stores the new pictures, saves the puzzle that refers to them, then updates the notes of the
     /// other images. If the puzzle is not saved, the new pictures are removed.
     /// </summary>
-    private async Task<string?> SaveWithImagesAsync(
-        IReadOnlyList<ImageInput> inputs, byte[]?[] pictures, Func<Guid[], Task<string?>> save)
+    private async Task SaveWithImagesAsync(
+        IReadOnlyList<ImageInput> inputs, byte[]?[] pictures, Func<Guid[], Task> save)
     {
         var ids = new Guid[ImageCount];
         var added = new List<Guid>();
@@ -145,10 +130,7 @@ public class PuzzleAdminService(DataApiClient dataApi, ImageBank bank, ILogger<P
                     ids[i] = inputs[i].Id!.Value;
                 }
             }
-            if (await save(ids) is { } error)
-            {
-                return error;
-            }
+            await save(ids);
             saved = true;
         }
         finally
@@ -166,7 +148,6 @@ public class PuzzleAdminService(DataApiClient dataApi, ImageBank bank, ILogger<P
                 await dataApi.UpdateImageAsync(ToImage(ids[i], inputs[i]));
             }
         }
-        return null;
     }
 
     private async Task RemoveImagesAsync(IEnumerable<Guid> ids)

@@ -9,7 +9,7 @@ public class DataApiClient(HttpClient http)
 {
     public Uri? BaseAddress => http.BaseAddress;
 
-    // More than twenty years of daily puzzles. Data API Builder returns 100 rows when no limit is given.
+    // Far more than the puzzles and images the game will hold. Data API Builder returns 100 rows when no limit is given.
     private const int ListLimit = 10000;
 
     // "Image1Id" must become "image1_id", which is what the built-in snake_case policy does.
@@ -50,28 +50,35 @@ public class DataApiClient(HttpClient http)
 
     public Task<Puzzle?> GetPuzzleAsync(Guid id) => GetOneAsync<Puzzle>($"Puzzle/id/{id}");
 
-    // Data API Builder only accepts a full timestamp here, even for a date column.
-    public Task<Puzzle?> GetPuzzleByDateAsync(DateOnly date) =>
-        GetOneAsync<Puzzle>($"Puzzle?$filter={Filter($"play_date eq {date:yyyy-MM-dd}T00:00:00Z")}");
-
-    /// <summary>The puzzles from a day on, in the order they will be played.</summary>
-    public Task<List<Puzzle>> GetPuzzlesFromAsync(DateOnly date) =>
-        GetAsync<Puzzle>($"Puzzle?$filter={Filter($"play_date ge {date:yyyy-MM-dd}T00:00:00Z")}&$orderby=play_date&$first={ListLimit}");
-
-    /// <summary>The puzzles of the days before a date, most recent first.</summary>
-    public Task<List<Puzzle>> GetPuzzlesBeforeAsync(DateOnly date) =>
-        GetAsync<Puzzle>($"Puzzle?$filter={Filter($"play_date lt {date:yyyy-MM-dd}T00:00:00Z")}&$orderby=play_date desc&$first={ListLimit}");
+    /// <summary>All puzzles, the newest first.</summary>
+    public Task<List<Puzzle>> GetPuzzlesAsync() => GetAsync<Puzzle>($"Puzzle?$orderby=number desc&$first={ListLimit}");
 
     public async Task<bool> AnyPuzzleExistsAsync() => await GetOneAsync<Puzzle>("Puzzle?$first=1") is not null;
 
-    /// <summary>Returns false when the date already has a puzzle.</summary>
-    public Task<bool> TryCreatePuzzleAsync(Puzzle puzzle) => TryCreateAsync("Puzzle", puzzle);
+    public Task CreatePuzzleAsync(Puzzle puzzle) => CreateAsync("Puzzle", puzzle);
 
-    /// <summary>Returns false when the new date already has a puzzle.</summary>
-    public Task<bool> TryUpdatePuzzleAsync(Puzzle puzzle) => TryUpdateAsync($"Puzzle/id/{puzzle.Id}", new
+    public Task UpdatePuzzleAsync(Puzzle puzzle) => UpdateAsync($"Puzzle/id/{puzzle.Id}", new
     {
-        puzzle.PlayDate, puzzle.Word, puzzle.Tiles, puzzle.Image1Id, puzzle.Image2Id, puzzle.Image3Id, puzzle.Image4Id,
+        puzzle.Word, puzzle.Tiles, puzzle.Image1Id, puzzle.Image2Id, puzzle.Image3Id, puzzle.Image4Id,
     });
+
+    public Task SetPuzzleRetiredAsync(Guid id, bool retired) => UpdateAsync($"Puzzle/id/{id}", new { Retired = retired });
+
+    public async Task<PuzzleStock> GetPuzzleStockAsync() =>
+        await GetOneAsync<PuzzleStock>("PuzzleStock") ?? new(0, 0);
+
+    /// <summary>The puzzle the player is on, or null when they were never given one.</summary>
+    public Task<PlayerPuzzle?> GetLastPlayerPuzzleAsync(Guid userId) => GetOneAsync<PlayerPuzzle>(
+        $"PlayerPuzzle?$filter={Filter($"user_id eq {userId}")}&$orderby=position desc&$first=1");
+
+    public Task<List<PlayerPuzzle>> GetPlayerPuzzlesAsync(Guid userId) =>
+        GetAsync<PlayerPuzzle>($"PlayerPuzzle?$filter={Filter($"user_id eq {userId}")}&$first={ListLimit}");
+
+    public async Task<bool> WasGivenAsync(Guid userId, Guid puzzleId) => await GetOneAsync<PlayerPuzzle>(
+        $"PlayerPuzzle?$filter={Filter($"user_id eq {userId} and puzzle_id eq {puzzleId}")}&$first=1") is not null;
+
+    /// <summary>Returns false when another device has just given the player a puzzle.</summary>
+    public Task<bool> TryCreatePlayerPuzzleAsync(PlayerPuzzle given) => TryCreateAsync("PlayerPuzzle", given);
 
     /// <summary>Returns false when someone has solved the puzzle or bought a hint for it.</summary>
     public Task<bool> TryDeletePuzzleAsync(Guid id) => TryDeleteAsync($"Puzzle/id/{id}");
@@ -110,13 +117,7 @@ public class DataApiClient(HttpClient http)
     public Task UpdateImageAsync(Image image) =>
         UpdateAsync($"Image/id/{image.Id}", new { image.Source, image.Author, image.LicenseNotes });
 
-    public async Task CreateImageAsync(Image image)
-    {
-        if (!await TryCreateAsync("Image", image))
-        {
-            throw new HttpRequestException("The image already exists.");
-        }
-    }
+    public Task CreateImageAsync(Image image) => CreateAsync("Image", image);
 
     /// <summary>Returns false when a puzzle uses the image.</summary>
     public Task<bool> TryDeleteImageAsync(Guid id) => TryDeleteAsync($"Image/id/{id}");
@@ -130,8 +131,6 @@ public class DataApiClient(HttpClient http)
             response.EnsureSuccessStatusCode();
         }
     }
-
-    public Task<List<Puzzle>> GetPuzzlesAsync() => GetAsync<Puzzle>($"Puzzle?$orderby=play_date&$first={ListLimit}");
 
     /// <summary>The suggested and rejected words, oldest first.</summary>
     public Task<List<WordIdea>> GetWordIdeasAsync() => GetAsync<WordIdea>($"WordIdea?$orderby=created_at,word&$first={ListLimit}");
@@ -189,6 +188,14 @@ public class DataApiClient(HttpClient http)
         // A 404 means that it does not know the table: it is not the data service of the game.
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<ListResponse<T>>(Json))?.Value ?? [];
+    }
+
+    private async Task CreateAsync<T>(string entity, T row)
+    {
+        if (!await TryCreateAsync(entity, row))
+        {
+            throw new HttpRequestException("The new row conflicts with another one.");
+        }
     }
 
     /// <summary>Returns false when a row with the same unique value exists.</summary>

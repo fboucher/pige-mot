@@ -36,7 +36,7 @@
               "fields": {
                 "include": [
                   "id",
-                "password_hash",
+                  "password_hash",
                   "session_version"
                 ]
               }
@@ -148,6 +148,38 @@
         "type": "view",
         "key-fields": [
           "user_id"
+        ]
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "read"
+          ]
+        }
+      ]
+    },
+    "PlayerPuzzle": {
+      "source": {
+        "object": "public.player_puzzles",
+        "type": "table"
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "create",
+            "read"
+          ]
+        }
+      ]
+    },
+    "PuzzleStock": {
+      "source": {
+        "object": "public.puzzle_stock",
+        "type": "view",
+        "key-fields": [
+          "id"
         ]
       },
       "permissions": [

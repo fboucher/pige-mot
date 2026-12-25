@@ -60,7 +60,6 @@ public static class StartupData
         var puzzles = JsonSerializer.Deserialize<List<DemoPuzzle>>(
             await File.ReadAllTextAsync(Path.Combine(directory, "puzzles.json")), JsonSerializerOptions.Web)!;
         var admin = services.GetRequiredService<PuzzleAdminService>();
-        var date = services.GetRequiredService<GameCalendar>().Today;
         foreach (var puzzle in puzzles)
         {
             var images = new List<ImageInput>();
@@ -71,12 +70,11 @@ public static class StartupData
                     await File.ReadAllBytesAsync(Path.Combine(directory, file)),
                     "Pige-Mot (démo)", "Noto Emoji, Google", "SIL Open Font License 1.1"));
             }
-            var error = await admin.CreateAsync(puzzle.Word, date, images);
+            var error = await admin.CreateAsync(puzzle.Word, images);
             if (error is not null)
             {
-                throw new InvalidOperationException($"Could not create the demo puzzle for {date:yyyy-MM-dd}. {error}");
+                throw new InvalidOperationException($"Could not create the demo puzzle {puzzle.Word}. {error}");
             }
-            date = date.AddDays(1);
         }
     }
 

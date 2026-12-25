@@ -43,7 +43,7 @@
 
     <h2>Comptes</h2>
     <table>
-        <thead><tr><th>Nom</th><th>Rôle</th><th>Mot de passe</th></tr></thead>
+        <thead><tr><th>Nom</th><th>Rôle</th><th>Mot de passe</th><th>Accès</th></tr></thead>
         <tbody>
             @foreach (var user in users)
             {
@@ -51,6 +51,12 @@
                     <td>@user.Username</td>
                     <td>@(user.Role == Roles.Admin ? "Administrateur" : "Joueur")</td>
                     <td><button type="button" class="link" @onclick="() => StartReset(user)">Changer</button></td>
+                    <td>
+                        @if (user.Role != Roles.Admin)
+                        {
+                            <button type="button" class="link" disabled="@saving" @onclick="() => SetBlockedAsync(user, !user.Blocked)">@(user.Blocked ? "Débloquer" : "Bloquer")</button>
+                        }
+                    </td>
                 </tr>
             }
         </tbody>
@@ -59,7 +65,8 @@
     @if (GoogleSignIn.IsEnabled(Configuration))
     {
         <h2>Connexion avec Google</h2>
-        <p>Une adresse autorisée se connecte au compte choisi, avec les mêmes mots et les mêmes pièces qu'avec le mot de passe.</p>
+        <p>Toute personne avec un compte Google peut s'inscrire. Pour relier une adresse à un compte déjà créé, ajoutez-la ici, avant sa première connexion. Si elle est déjà inscrite, retirez-la d'abord.</p>
+        <p>Retirer une adresse n'empêche pas de revenir : pour cela, bloquez le compte.</p>
         <table>
             <thead><tr><th>Adresse</th><th>Compte</th><th></th></tr></thead>
             <tbody>
@@ -90,7 +97,7 @@
                     </select>
                 </label>
             </div>
-            <button type="submit" class="primary" disabled="@saving">Autoriser</button>
+            <button type="submit" class="primary" disabled="@saving">Relier</button>
         </form>
     }
 
@@ -144,7 +151,7 @@
             error = await Accounts.AllowEmailAsync(email, emailUserId);
             if (error is null)
             {
-                success = $"L'adresse « {email.Trim()} » est autorisée.";
+                success = $"L'adresse « {email.Trim()} » est reliée.";
                 email = "";
                 emailUserId = Guid.Empty;
                 await LoadAsync();
@@ -161,6 +168,19 @@
         {
             await Accounts.RemoveEmailAsync(allowed);
             success = $"L'adresse « {allowed.Email} » est retirée. Ce compte est déconnecté de tous ses appareils.";
+            await LoadAsync();
+        });
+        saving = false;
+    }
+
+    private async Task SetBlockedAsync(User user, bool blocked)
+    {
+        saving = true;
+        error = success = null;
+        await RunAsync(async () =>
+        {
+            await Accounts.SetBlockedAsync(user.Id, blocked);
+            success = blocked ? $"Le compte « {user.Username} » est bloqué." : $"Le compte « {user.Username} » est débloqué.";
             await LoadAsync();
         });
         saving = false;

@@ -23,7 +23,7 @@ public class DataApiClient(HttpClient http)
     public Task<User?> GetUserByNameAsync(string normalizedUsername) =>
         GetOneAsync<User>($"User?$filter={Filter($"normalized_username eq {Quote(normalizedUsername)}")}");
 
-    public Task<List<User>> GetUsersAsync() => GetAsync<User>("User?$orderby=normalized_username&$first=1000");
+    public Task<List<User>> GetUsersAsync() => GetAsync<User>($"User?$orderby=normalized_username&$first={ListLimit}");
 
     public async Task<bool> AdminExistsAsync() =>
         await GetOneAsync<User>($"User?$filter={Filter("role eq 'admin'")}&$first=1") is not null;
@@ -34,6 +34,8 @@ public class DataApiClient(HttpClient http)
     /// <summary>Changes the password. A new session version makes the existing sessions invalid.</summary>
     public Task UpdatePasswordAsync(Guid userId, string passwordHash, int sessionVersion) =>
         UpdateAsync($"User/id/{userId}", new { PasswordHash = passwordHash, SessionVersion = sessionVersion });
+
+    public Task SetBlockedAsync(Guid userId, bool blocked) => UpdateAsync($"User/id/{userId}", new { Blocked = blocked });
 
     public Task<List<AllowedEmail>> GetAllowedEmailsAsync() => GetAsync<AllowedEmail>($"AllowedEmail?$orderby=email&$first={ListLimit}");
 

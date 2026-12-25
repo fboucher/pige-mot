@@ -37,7 +37,8 @@
                 "include": [
                   "id",
                   "password_hash",
-                  "session_version"
+                  "session_version",
+                  "blocked"
                 ]
               }
             }

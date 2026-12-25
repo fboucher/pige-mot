@@ -5,7 +5,7 @@ namespace PigeMot.Web.Data;
 // Rows as Data API Builder exposes them. Property names become snake_case column names.
 
 public record User(Guid Id, string Username, string NormalizedUsername, string PasswordHash, string Role, int StartingCoins,
-    int SessionVersion = 0);
+    int SessionVersion = 0, bool Blocked = false);
 
 /// <summary>A Google account that may sign in as a user. The email is in lower case.</summary>
 public record AllowedEmail(string Email, Guid UserId);

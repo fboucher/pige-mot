@@ -148,6 +148,17 @@ public class DataApiClient(HttpClient http)
 
     public Task DeleteWordIdeaAsync(Guid id) => DeleteAsync($"WordIdea/id/{id}");
 
+    /// <summary>What the background service did, most recent first.</summary>
+    public Task<List<GeneratorLog>> GetGeneratorLogAsync() =>
+        GetAsync<GeneratorLog>($"GeneratorLog?$orderby=created_at desc&$first={ListLimit}");
+
+    public Task CreateGeneratorLogAsync(GeneratorLog entry) => CreateAsync("GeneratorLog", entry);
+
+    public async Task<bool> IsGeneratorPausedAsync() =>
+        await GetOneAsync<GeneratorSetting>("GeneratorSetting/id/1") is { Paused: true };
+
+    public Task SetGeneratorPausedAsync(bool paused) => UpdateAsync("GeneratorSetting/id/1", new { Paused = paused });
+
     public async Task<bool> IsSolvedAsync(Guid userId, Guid puzzleId) =>
         await GetOneAsync<SolvedPuzzle>($"SolvedPuzzle/user_id/{userId}/puzzle_id/{puzzleId}") is not null;
 

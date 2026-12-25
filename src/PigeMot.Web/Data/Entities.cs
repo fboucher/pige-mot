@@ -43,6 +43,18 @@ public record PlayerPuzzle(Guid UserId, int Position, Guid PuzzleId);
 /// <summary>The puzzles that are not withdrawn, and how many the furthest player has left.</summary>
 public record PuzzleStock(int Total, int Waiting);
 
+/// <summary>What the background service did with a word. The detail is shown to the admin.</summary>
+public record GeneratorLog(
+    Guid Id, string Word, string Outcome, string Detail, int InputTokens = 0, int OutputTokens = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] DateTimeOffset CreatedAt = default)
+{
+    public const string Published = "published";
+    public const string Rejected = "rejected";
+    public const string Failed = "failed";
+}
+
+public record GeneratorSetting(int Id, bool Paused);
+
 public record SolvedPuzzle(Guid UserId, Guid PuzzleId, int CoinsEarned);
 
 /// <summary>A hint that was bought: the position of a revealed letter, or <see cref="WrongLetters"/>.</summary>

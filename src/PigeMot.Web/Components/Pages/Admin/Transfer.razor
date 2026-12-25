@@ -1,0 +1,74 @@
+@page "/admin/transfert"
+@rendermode ConnectedOnly
+@inject PuzzleBank Bank
+@inject ILogger<Transfer> Logger
+
+<PageTitle>Transfert - Pige-Mot</PageTitle>
+
+<section class="card">
+    <h1>Transfert des mots</h1>
+    <p><a href="/admin/mots">Retour à la liste des mots</a></p>
+
+    <h2>Exporter</h2>
+    <p>Un fichier avec tous les mots en jeu et leurs images. Il ne contient ni comptes ni progression.</p>
+    <p><a class="button secondary" href="/admin/export" download data-enhance-nav="false">Télécharger les mots</a></p>
+
+    <h2>Importer</h2>
+    <p>Ajoute les mots d'un fichier exporté. Les mots déjà présents sont laissés tels quels.</p>
+    <label>
+        Fichier exporté (.zip)
+        <InputFile OnChange="ImportAsync" accept=".zip" disabled="@busy" />
+    </label>
+
+    @if (busy)
+    {
+        <p class="message" role="status">Importation en cours... Gardez cette page ouverte.</p>
+    }
+    @if (error is not null)
+    {
+        <p class="message error" role="alert">@error</p>
+    }
+    @if (result is not null)
+    {
+        <p class="message success" role="status">@result.Added mot(s) ajouté(s), @result.Skipped déjà présent(s).</p>
+        @foreach (var problem in result.Errors)
+        {
+            <p class="message error">@problem</p>
+        }
+    }
+</section>
+
+@code {
+    private const long MaxBytes = 1024 * 1024 * 1024;
+
+    private bool busy;
+    private string? error;
+    private ImportResult? result;
+
+    private async Task ImportAsync(InputFileChangeEventArgs e)
+    {
+        (busy, error, result) = (true, null, null);
+        // The zip is read from a copy on disk: the upload can only be read once, from start to end.
+        var copy = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            await using var file = new FileStream(copy, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose);
+            await using (var upload = e.File.OpenReadStream(MaxBytes))
+            {
+                await upload.CopyToAsync(file);
+            }
+            file.Position = 0;
+            result = await Bank.ImportAsync(file);
+        }
+        catch (InvalidDataException)
+        {
+            error = "Ce fichier n'est pas un export de Pige-Mot.";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+        {
+            Logger.LogError(ex, "Could not import puzzles.");
+            error = "L'importation a échoué. Vous pouvez recommencer : les mots déjà ajoutés seront laissés tels quels.";
+        }
+        busy = false;
+    }
+}

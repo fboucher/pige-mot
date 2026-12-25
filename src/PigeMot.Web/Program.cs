@@ -52,6 +52,7 @@ builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<GameService>();
 builder.Services.AddScoped<ImageBank>();
 builder.Services.AddScoped<PuzzleAdminService>();
+builder.Services.AddScoped<PuzzleBank>();
 builder.Services.Configure<SuggestionOptions>(builder.Configuration.GetSection("Suggestions"));
 builder.Services.AddSingleton<PuzzleSuggester>();
 builder.Services.AddScoped<WordIdeaService>();
@@ -101,6 +102,17 @@ app.MapPost("/deconnexion", async (HttpContext context, [FromForm] string? _) =>
     await context.SignOutAsync();
     return Results.LocalRedirect("/connexion");
 });
+
+// Built in a temporary file, because a zip is not written in one pass.
+app.MapGet("/admin/export", async (PuzzleBank bank) =>
+{
+    var file = new FileStream(
+        Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()), FileMode.CreateNew, FileAccess.ReadWrite,
+        FileShare.None, 81920, FileOptions.DeleteOnClose);
+    await bank.ExportAsync(file);
+    file.Position = 0;
+    return Results.File(file, "application/zip", "pige-mot-mots.zip");
+}).RequireAuthorization(policy => policy.RequireRole(Roles.Admin));
 
 app.MapGoogleSignIn();
 

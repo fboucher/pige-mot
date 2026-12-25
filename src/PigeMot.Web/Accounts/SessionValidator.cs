@@ -7,8 +7,8 @@ using PigeMot.Web.Data;
 namespace PigeMot.Web.Accounts;
 
 /// <summary>
-/// Sessions last for months, so this checks now and then that the account still exists
-/// with the same role and session version, and signs the user out when it does not.
+/// Sessions last for months, so this checks now and then that the account still exists,
+/// is not blocked, and has the same role and session version, and signs the user out when it does not.
 /// </summary>
 public class SessionValidator(DataApiClient dataApi, IMemoryCache cache, ILogger<SessionValidator> logger)
     : CookieAuthenticationEvents
@@ -36,7 +36,7 @@ public class SessionValidator(DataApiClient dataApi, IMemoryCache cache, ILogger
             return;
         }
 
-        if (user is null
+        if (user is null or { Blocked: true }
             || user.Role != context.Principal!.FindFirstValue(ClaimTypes.Role)
             || user.SessionVersion != context.Principal!.GetSessionVersion())
         {

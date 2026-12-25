@@ -22,7 +22,7 @@ You need Docker with Compose.
 
 3. Open <http://localhost:8080> and sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD`.
 
-The admin creates the players in **Utilisateurs** and the words in **Mots**. **Idées** offers common words that have not been used yet. There is one word per day, and the day changes at midnight in Montréal. A warning appears when one of the next 14 days has no word. Missed days can be played from **Archives**.
+Players register with Google, or the admin creates them in **Utilisateurs** and the words in **Mots**. **Idées** offers common words that have not been used yet. There is one word per day, and the day changes at midnight in Montréal. A warning appears when one of the next 14 days has no word. Missed days can be played from **Archives**.
 
 Other guides: [deploy](docs/deploy.md), [release](docs/release.md), [backups](docs/backup.md), [Google sign-in](docs/google.md), [puzzle suggestions](docs/suggestions.md), [photo search](docs/photos.md).
 

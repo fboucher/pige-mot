@@ -16,8 +16,14 @@ Google sign-in is off until it has a client id. The sign-in page then shows **Co
    GOOGLE_CLIENT_SECRET=
    ```
 
-4. In **Utilisateurs**, allow a Google address and choose the account it signs in as.
+4. In the console, **publish the app** (Audience, then **Publish app**). While it is in testing mode, only the test users listed there can sign in, so nobody else can register.
 
-An address always belongs to an existing account, so the player has the same words and coins with Google as with a password. No account is ever created by signing in. Removing an address also signs that account out on all its devices.
+## Who can sign in
 
-While the Google app is in testing mode, add each address as a test user in the console too.
+Anyone with a verified Google address can register by signing in: they get a player account, with their own order of words and their own coins. Accounts with a username and password are still created by the admin only.
+
+To let a Google address use an account that already exists, add it in **Utilisateurs** before its first sign-in. If it is already registered, remove it there first.
+
+**Bloquer** shuts an account out of the game and signs it out on all its devices. Removing an address only unlinks it: its next sign-in finds or creates an account again.
+
+The page `/confidentialite` tells players what is stored. Google may ask for its address when you publish the app.

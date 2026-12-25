@@ -31,7 +31,9 @@
         @* A full page load, because this address leads to Google. *@
         <a class="button secondary" data-enhance-nav="false"
            href="@($"{GoogleSignIn.Path}?returnUrl={Uri.EscapeDataString(LocalUrl.OrHome(ReturnUrl))}")">Continuer avec Google</a>
+        <p>Pas encore de compte ? Ce bouton en crée un.</p>
     }
+    <p><a href="/confidentialite">Confidentialité</a></p>
 </section>
 
 @code {
@@ -54,7 +56,7 @@
         Input ??= new();
         error = GoogleResult switch
         {
-            GoogleSignIn.Refused => "Ce compte Google n'est pas autorisé. Demandez à l'administrateur d'ajouter votre adresse.",
+            GoogleSignIn.Refused => "Ce compte Google ne peut pas se connecter.",
             GoogleSignIn.Failed => "La connexion avec Google n'a pas fonctionné. Réessayez dans quelques instants.",
             _ => null,
         };

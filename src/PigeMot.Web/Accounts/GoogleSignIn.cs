@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Authentication.Google;
 
 namespace PigeMot.Web.Accounts;
 
-/// <summary>Google sign-in, for the emails the admin has allowed. It is off until a client id is configured.</summary>
+/// <summary>Google sign-in, open to anyone with a Google account. It is off until a client id is configured.</summary>
 public static class GoogleSignIn
 {
     public const string Path = "/connexion/google";
@@ -62,7 +62,8 @@ public static class GoogleSignIn
         {
             try
             {
-                user = await context.HttpContext.RequestServices.GetRequiredService<AccountService>().FindByEmailAsync(email);
+                user = await context.HttpContext.RequestServices.GetRequiredService<AccountService>()
+                    .SignInWithGoogleAsync(email, context.Principal!.FindFirstValue(ClaimTypes.Name));
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {

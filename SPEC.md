@@ -4,25 +4,25 @@ A French "4 Pics 1 Word" web game, built mainly for one player (a simple-user). 
 
 ## Gameplay
 - UI and words in French.
-- One new puzzle per day, at midnight America/Montreal.
-- Archive to play missed days.
+- Numbered puzzles, as many as the player wants. Each player gets them in their own random order.
+- The current puzzle must be solved to get the next one.
 - 4 images, one word, a set of letter tiles.
 - Letter tiles have no accents or ligatures (É -> E, Œ -> OE). Keep the accented word for display.
 - Coins: earned by solving, spent on hints, never sold. Starting values (tunable): start 200, solve +10, reveal a letter 30, remove wrong letters 40.
 
 ## Accounts
 - Google sign-in AND username + password.
-- The admin can create a username/password user and reset the password.
-- No self-registration.
-- Google sign-in only works for emails the admin has allowed.
+- Anyone with a Google account can register.
+- Username/password accounts are created by the admin, who can reset their password.
+- The admin can block an account.
 - Long-lived session, so the player rarely has to sign in.
 - Roles: `player`, `admin`.
 
 ## Admin (remote access, `admin` role only)
 - Create users and reset passwords.
-- Create, edit and schedule puzzles.
+- Create, edit and withdraw puzzles.
 - Search, approve and replace images.
-- Warn when fewer than 14 days of puzzles are scheduled.
+- Warn when a player has fewer than 14 puzzles left.
 
 ## Stack
 - C#, Blazor Web App (interactive server).
@@ -32,9 +32,10 @@ A French "4 Pics 1 Word" web game, built mainly for one player (a simple-user). 
 - Answers are checked on the server and never sent to the browser before the puzzle is solved.
 
 ## Images
-- Stock photos (Pexels or Pixabay), reviewed by hand.
+- Pixabay photos, approved by the admin or, for the puzzle robot, by Claude.
+- A service in the app adds puzzles slowly, within a daily limit.
 - Stored on a server volume, with source, author and license notes.
-- Check each provider's terms before automating downloads.
+- Check each provider's terms before automating downloads. Pixabay asks for no automated queries: the robot's slow pace is an accepted risk for the key.
 
 ## Words
 - Common French nouns with several meanings, 3 to 8 letters.
@@ -50,4 +51,4 @@ A French "4 Pics 1 Word" web game, built mainly for one player (a simple-user). 
 3. Play today's puzzle, with saved progress and coins.
 4. Admin: create a user and a puzzle (manual image upload).
 
-Later: Google sign-in, image search, LLM-assisted puzzle generation, archive.
+Done since: Google sign-in, image search, LLM-assisted puzzle generation.

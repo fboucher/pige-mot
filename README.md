@@ -12,7 +12,7 @@ You need Docker with Compose.
    cp .env.example .env
    ```
 
-   To try the game right away, also set `DEMO_PUZZLES=true`. An empty game then gets a week of demo words, starting today.
+   To try the game right away, also set `DEMO_PUZZLES=true`. An empty game then gets a few demo words.
 
 2. Start everything:
 
@@ -22,7 +22,9 @@ You need Docker with Compose.
 
 3. Open <http://localhost:8080> and sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD`.
 
-Players register with Google, or the admin creates them in **Utilisateurs** and the words in **Mots**. **Idées** offers common words that have not been used yet. There is one word per day, and the day changes at midnight in Montréal. A warning appears when one of the next 14 days has no word. Missed days can be played from **Archives**.
+Players register with Google, or the admin creates them in **Utilisateurs**. Words have a number, and each player gets them in their own random order: they solve one to get the next.
+
+The admin adds words in **Mots**, with help from **Idées**. With both API keys, the [robot](docs/generator.md) also adds them by itself. A warning appears when a player is close to running out.
 
 Other guides: [deploy](docs/deploy.md), [release](docs/release.md), [backups](docs/backup.md), [Google sign-in](docs/google.md), [puzzle suggestions](docs/suggestions.md), [photo search](docs/photos.md), [puzzle robot](docs/generator.md), [moving puzzles](docs/bank.md).
 

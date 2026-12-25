@@ -23,15 +23,12 @@ public class PuzzleGenerator(
     ImageBank bank, PuzzleAdminService admin, IOptions<GeneratorOptions> options)
 {
     private const int CandidatesPerPicture = 3;
+    private const int MaxFailures = 3;
 
     /// <summary>Tries one word and records what happened.</summary>
     public async Task<GeneratorLog> CreateOneAsync(CancellationToken stop)
     {
-        var rejected = (await dataApi.GetGeneratorLogAsync())
-            .Where(entry => entry.Outcome == GeneratorLog.Rejected)
-            .Select(entry => entry.Word)
-            .ToHashSet();
-        var (idea, error) = await NextIdeaAsync(rejected);
+        var (idea, error) = await NextIdeaAsync(GivenUp(await dataApi.GetGeneratorLogAsync()));
         if (idea is null)
         {
             return await LogAsync("", GeneratorLog.Failed, error!);
@@ -89,6 +86,15 @@ public class PuzzleGenerator(
             ? await LogAsync(idea.Word, GeneratorLog.Rejected, puzzleError, review)
             : await LogAsync(idea.Word, GeneratorLog.Published, review.Reason, review);
     }
+
+    /// <summary>Words not to try again: rejected, or failed so often that they would block the others.</summary>
+    public static HashSet<string> GivenUp(IEnumerable<GeneratorLog> log) =>
+    [
+        .. log.GroupBy(entry => entry.Word)
+            .Where(word => word.Any(entry => entry.Outcome == GeneratorLog.Rejected)
+                || word.Count(entry => entry.Outcome == GeneratorLog.Failed) >= MaxFailures)
+            .Select(word => word.Key),
+    ];
 
     /// <summary>A suggested word that waits, or else one of new suggestions.</summary>
     private async Task<(WordIdea? Idea, string? Error)> NextIdeaAsync(HashSet<string> rejected)

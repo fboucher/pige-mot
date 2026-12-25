@@ -8,33 +8,57 @@ namespace PigeMot.Web.Game;
 /// tile of each slot that was revealed, and RemovedTiles lists the wrong tiles once they are removed.
 /// </summary>
 public record PuzzleView(
-    Guid Id, DateOnly Date, string Tiles, int LetterCount, IReadOnlyList<Guid> ImageIds, string? Word,
+    Guid Id, int Number, string Tiles, int LetterCount, IReadOnlyList<Guid> ImageIds, string? Word,
     IReadOnlyDictionary<int, int> RevealedTiles, IReadOnlySet<int> RemovedTiles);
 
-/// <summary>A past day of the archive. The word is null until the player has found it.</summary>
-public record ArchiveDay(DateOnly Date, string? Word);
-
-public class GameService(DataApiClient dataApi, GameCalendar calendar, IOptions<CoinOptions> coins)
+/// <summary>
+/// Each player meets the puzzles in their own random order. They move to the next one once they have
+/// solved the one they are on.
+/// </summary>
+public class GameService(DataApiClient dataApi, IOptions<CoinOptions> coins)
 {
     public int RevealLetterCost => coins.Value.RevealLetter;
 
     public int RemoveWrongLettersCost => coins.Value.RemoveWrongLetters;
 
-    /// <summary>The puzzle of a day, or null when there is none or when the day has not come yet.</summary>
-    public async Task<PuzzleView?> GetAsync(Guid userId, DateOnly date) =>
-        date <= calendar.Today && await dataApi.GetPuzzleByDateAsync(date) is { } puzzle
-            ? await ToViewAsync(userId, puzzle)
-            : null;
-
-    /// <summary>The days before today that have a puzzle, most recent first.</summary>
-    public async Task<List<ArchiveDay>> GetArchiveAsync(Guid userId)
+    /// <summary>
+    /// The puzzle the player has to solve, the same on all their devices, or null when they have
+    /// solved them all.
+    /// </summary>
+    public async Task<PuzzleView?> GetCurrentAsync(Guid userId)
     {
-        var solved = (await dataApi.GetSolvedAsync(userId)).Select(s => s.PuzzleId).ToHashSet();
-        return
-        [
-            .. (await dataApi.GetPuzzlesBeforeAsync(calendar.Today))
-                .Select(puzzle => new ArchiveDay(puzzle.PlayDate, solved.Contains(puzzle.Id) ? puzzle.Word : null)),
-        ];
+        // A second try when another device gave the player a puzzle at the same moment.
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var last = await dataApi.GetLastPlayerPuzzleAsync(userId);
+            if (last is not null
+                && await dataApi.GetPuzzleAsync(last.PuzzleId) is { Retired: false } current
+                && !await dataApi.IsSolvedAsync(userId, current.Id))
+            {
+                return await ToViewAsync(userId, current);
+            }
+
+            var done = (await dataApi.GetSolvedAsync(userId)).Select(s => s.PuzzleId).ToHashSet();
+            // Withdrawn puzzles were given too, and can only be given once.
+            done.UnionWith((await dataApi.GetPlayerPuzzlesAsync(userId)).Select(given => given.PuzzleId));
+            var puzzles = await dataApi.GetPuzzlesAsync();
+            if (Choose(puzzles, done, Random.Shared) is not { } next)
+            {
+                return null;
+            }
+            if (await dataApi.TryCreatePlayerPuzzleAsync(new(userId, (last?.Position ?? 0) + 1, next.Id)))
+            {
+                return await ToViewAsync(userId, next);
+            }
+        }
+        throw new HttpRequestException("Could not choose the next puzzle.");
+    }
+
+    /// <summary>One of the puzzles that can still be given, at random.</summary>
+    public static Puzzle? Choose(IEnumerable<Puzzle> puzzles, IReadOnlySet<Guid> done, Random random)
+    {
+        var left = puzzles.Where(puzzle => !puzzle.Retired && !done.Contains(puzzle.Id)).ToList();
+        return left.Count == 0 ? null : left[random.Next(left.Count)];
     }
 
     /// <summary>
@@ -43,7 +67,7 @@ public class GameService(DataApiClient dataApi, GameCalendar calendar, IOptions<
     /// </summary>
     public async Task<PuzzleView?> TrySolveAsync(Guid userId, Guid puzzleId, string answer)
     {
-        var puzzle = await GetPlayableAsync(puzzleId);
+        var puzzle = await GetPlayableAsync(userId, puzzleId);
         if (puzzle is null || answer != WordLetters.Convert(puzzle.Word))
         {
             return null;
@@ -74,7 +98,7 @@ public class GameService(DataApiClient dataApi, GameCalendar calendar, IOptions<
     /// <summary>Buys the hint that <paramref name="choose"/> picks. Nothing is charged when it picks none.</summary>
     private async Task<PuzzleView?> BuyAsync(Guid userId, Guid puzzleId, int cost, Func<PuzzleView, int?> choose)
     {
-        var puzzle = await GetPlayableAsync(puzzleId)
+        var puzzle = await GetPlayableAsync(userId, puzzleId)
             ?? throw new InvalidOperationException("This puzzle cannot be played.");
         // Read again, because another device may have bought a hint or solved the puzzle since.
         var view = await ToViewAsync(userId, puzzle);
@@ -87,8 +111,9 @@ public class GameService(DataApiClient dataApi, GameCalendar calendar, IOptions<
             : null;
     }
 
-    private async Task<Puzzle?> GetPlayableAsync(Guid puzzleId) =>
-        await dataApi.GetPuzzleAsync(puzzleId) is { } puzzle && puzzle.PlayDate <= calendar.Today ? puzzle : null;
+    /// <summary>A puzzle the player was given. The others stay secret until their turn.</summary>
+    private async Task<Puzzle?> GetPlayableAsync(Guid userId, Guid puzzleId) =>
+        await dataApi.WasGivenAsync(userId, puzzleId) ? await dataApi.GetPuzzleAsync(puzzleId) : null;
 
     private async Task<PuzzleView> ToViewAsync(Guid userId, Puzzle puzzle)
     {
@@ -101,7 +126,7 @@ public class GameService(DataApiClient dataApi, GameCalendar calendar, IOptions<
         var letters = WordLetters.Convert(puzzle.Word);
         var answer = LetterTiles.FindAnswer(puzzle.Tiles, letters);
         return new(
-            puzzle.Id, puzzle.PlayDate, puzzle.Tiles, letters.Length,
+            puzzle.Id, puzzle.Number, puzzle.Tiles, letters.Length,
             puzzle.ImageIds,
             solved ? puzzle.Word : null,
             hints.Where(hint => hint.LetterIndex >= 0 && hint.LetterIndex < answer.Length)

@@ -7,7 +7,7 @@ public class HintTests
 {
     // Tiles:                                    0123456789AB
     private static readonly Puzzle Puzzle = new(
-        Guid.NewGuid(), new(2026, 12, 24), "Étoile", "EXOTEEILSRNA",
+        Guid.NewGuid(), "Étoile", "EXOTEEILSRNA",
         Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
 
     private static PuzzleView View(params int[] letterIndexes) =>

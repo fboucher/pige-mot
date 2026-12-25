@@ -6,7 +6,7 @@ namespace PigeMot.Tests;
 public class WordIdeaTests
 {
     private static Puzzle Puzzle(string word) =>
-        new(Guid.NewGuid(), new(2026, 12, 24), word, "", default, default, default, default);
+        new(Guid.NewGuid(), word, "", default, default, default, default);
 
     private static WordIdea Idea(string word) => new(Guid.NewGuid(), word, false, "sens", "a", "b", "c", "d");
 

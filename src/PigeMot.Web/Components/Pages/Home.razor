@@ -1,68 +1,6 @@
 @page "/"
 @rendermode ConnectedOnly
-@implements IDisposable
-@inject GameCalendar Calendar
 
 <PageTitle>Pige-Mot</PageTitle>
 
-@if (newDay)
-{
-    <div class="new-day">
-        <button type="button" class="primary" @onclick="ShowToday">Un nouveau mot est arrivé. Jouer !</button>
-    </div>
-}
-
-<GameBoard Date="date" Title="Le mot du jour" MissingText="Il n'y a pas de mot aujourd'hui. Revenez demain !">
-    <SolvedContent>
-        <p>Un nouveau mot arrive à minuit. À demain !</p>
-    </SolvedContent>
-</GameBoard>
-
-@code {
-    private readonly CancellationTokenSource closed = new();
-    private DateOnly date;
-    private bool newDay;
-
-    protected override void OnInitialized() => date = Calendar.Today;
-
-    protected override void OnAfterRender(bool firstRender)
-    {
-        if (firstRender)
-        {
-            _ = WatchForNewDayAsync();
-        }
-    }
-
-    private void ShowToday()
-    {
-        date = Calendar.Today;
-        newDay = false;
-    }
-
-    /// <summary>A tablet can stay on this page overnight, so offer the new word when midnight passes.</summary>
-    private async Task WatchForNewDayAsync()
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
-        try
-        {
-            while (await timer.WaitForNextTickAsync(closed.Token))
-            {
-                if (!newDay && date != Calendar.Today)
-                {
-                    newDay = true;
-                    await InvokeAsync(StateHasChanged);
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // The player left the page.
-        }
-    }
-
-    public void Dispose()
-    {
-        closed.Cancel();
-        closed.Dispose();
-    }
-}
+<GameBoard />

@@ -1,10 +1,10 @@
-@* One puzzle: its pictures, letters and hints. The page around it chooses the day. *@
+@* The puzzle the player is on: its pictures, letters and hints. *@
 @inject GameService Game
 @inject ILogger<GameBoard> Logger
 
 <section class="game">
     <div class="status">
-        <h1>@Title</h1>
+        <h1>@(puzzle is null ? "Pige-Mot" : $"Mot n° {puzzle.Number}")</h1>
         @if (coins is not null)
         {
             <span class="coins" aria-label="@coins pièces"><span aria-hidden="true">🪙</span> @coins</span>
@@ -22,7 +22,8 @@
     }
     else if (puzzle is null)
     {
-        <p class="message">@MissingText</p>
+        <p class="message">Vous avez trouvé tous les mots, bravo ! De nouveaux mots arrivent bientôt.</p>
+        <button type="button" class="primary" @onclick="LoadAsync">Vérifier</button>
     }
 
     @if (puzzle is not null && board is not null)
@@ -41,7 +42,7 @@
                     <div class="solved" role="status">
                         <p>Bravo ! Le mot était</p>
                         <p class="word">@puzzle.Word.ToUpper(French.Culture)</p>
-                        @SolvedContent
+                        <button type="button" class="primary" disabled="@busy" @onclick="LoadAsync">Mot suivant</button>
                     </div>
                 }
                 else
@@ -98,26 +99,11 @@
     private enum HintKind { RevealLetter, RemoveWrongLetters }
 
     private Guid userId;
-    private DateOnly? loadedDate;
     private PuzzleView? puzzle;
     private Board? board;
     private int? coins;
     private HintKind? offered;
     private bool loaded, unavailable, wrong, notEnoughCoins, busy;
-
-    [Parameter, EditorRequired]
-    public DateOnly Date { get; set; }
-
-    [Parameter, EditorRequired]
-    public string Title { get; set; } = "";
-
-    /// <summary>Shown when the day has no puzzle.</summary>
-    [Parameter, EditorRequired]
-    public string MissingText { get; set; } = "";
-
-    /// <summary>Shown under the word once it is found.</summary>
-    [Parameter]
-    public RenderFragment? SolvedContent { get; set; }
 
     [CascadingParameter]
     private Task<AuthenticationState> AuthenticationState { get; set; } = default!;
@@ -131,19 +117,15 @@
         _ => "",
     };
 
-    protected override async Task OnParametersSetAsync()
+    protected override async Task OnInitializedAsync()
     {
-        if (loadedDate != Date)
-        {
-            loadedDate = Date;
-            userId = (await AuthenticationState).User.GetUserId();
-            await LoadAsync();
-        }
+        userId = (await AuthenticationState).User.GetUserId();
+        await LoadAsync();
     }
 
     private Task LoadAsync() => RunAsync(async () =>
     {
-        puzzle = await Game.GetAsync(userId, Date);
+        puzzle = await Game.GetCurrentAsync(userId);
         board = puzzle is null ? null : new(puzzle);
         coins = await Game.GetCoinsAsync(userId);
         ResetMessages();

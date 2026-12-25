@@ -13,9 +13,13 @@ public record AllowedEmail(string Email, Guid UserId);
 /// <param name="Tags">Words that help the admin find the image again. Never shown to players.</param>
 public record Image(Guid Id, string Source, string Author, string LicenseNotes, string Tags = "");
 
+/// <param name="Number">Given by the database: leave it at zero for a new puzzle.</param>
+/// <param name="Retired">Withdrawn: no player is given it any more.</param>
 public record Puzzle(
-    Guid Id, DateOnly PlayDate, string Word, string Tiles,
-    Guid Image1Id, Guid Image2Id, Guid Image3Id, Guid Image4Id)
+    Guid Id, string Word, string Tiles,
+    Guid Image1Id, Guid Image2Id, Guid Image3Id, Guid Image4Id,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Number = 0,
+    bool Retired = false)
 {
     [JsonIgnore]
     public IReadOnlyList<Guid> ImageIds => [Image1Id, Image2Id, Image3Id, Image4Id];
@@ -32,6 +36,12 @@ public record WordIdea(Guid Id, string Word, bool Rejected, string Meanings, str
 
     public static WordIdea Reject(string word) => new(Guid.NewGuid(), word, true, "", "", "", "", "");
 }
+
+/// <summary>A puzzle given to a player. The one with the highest position is the one they are on.</summary>
+public record PlayerPuzzle(Guid UserId, int Position, Guid PuzzleId);
+
+/// <summary>The puzzles that are not withdrawn, and how many the furthest player has left.</summary>
+public record PuzzleStock(int Total, int Waiting);
 
 public record SolvedPuzzle(Guid UserId, Guid PuzzleId, int CoinsEarned);
 

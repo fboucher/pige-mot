@@ -2,7 +2,6 @@
 @rendermode ConnectedOnly
 @inject AccountService Accounts
 @inject DataApiClient DataApi
-@inject GameCalendar Calendar
 @inject IConfiguration Configuration
 @inject ILogger<Users> Logger
 
@@ -11,7 +10,7 @@
 <section class="card">
     <h1>Utilisateurs</h1>
 
-    <LowStockWarning Today="Calendar.Today" Puzzles="upcoming" />
+    <LowStockWarning Stock="stock" />
 
     <h2>Créer un utilisateur</h2>
     <form @onsubmit="CreateAsync">
@@ -120,7 +119,7 @@
     private string? success;
     private bool saving;
     private List<User> users = [];
-    private List<Puzzle>? upcoming;
+    private PuzzleStock? stock;
     private User? resetting;
     private string newPassword = "";
     private List<AllowedEmail> emails = [];
@@ -133,7 +132,7 @@
     {
         users = await DataApi.GetUsersAsync();
         emails = await DataApi.GetAllowedEmailsAsync();
-        upcoming = await DataApi.GetPuzzlesFromAsync(Calendar.Today);
+        stock = await DataApi.GetPuzzleStockAsync();
     }
 
     private async Task AllowEmailAsync()

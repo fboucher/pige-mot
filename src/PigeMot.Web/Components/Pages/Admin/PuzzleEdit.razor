@@ -3,7 +3,6 @@
 @rendermode ConnectedOnly
 @inject PuzzleAdminService PuzzleAdmin
 @inject DataApiClient DataApi
-@inject GameCalendar Calendar
 @inject NavigationManager Navigation
 @inject ILogger<PuzzleEdit> Logger
 
@@ -20,16 +19,10 @@
             <PuzzleIdea Word="@RequestedWord" OnLoaded="UseTerms" />
         }
         <form @onsubmit="SaveAsync">
-            <div class="columns">
-                <label>
-                    Mot, avec ses accents (@WordLetters.MinLength à @WordLetters.MaxLength lettres)
-                    <input @bind="word" @bind:after="SearchWord" autocomplete="off" required maxlength="@WordLetters.MaxLength" />
-                </label>
-                <label>
-                    Date
-                    <input @bind="date" type="date" required />
-                </label>
-            </div>
+            <label>
+                Mot, avec ses accents (@WordLetters.MinLength à @WordLetters.MaxLength lettres)
+                <input @bind="word" @bind:after="SearchWord" autocomplete="off" required maxlength="@WordLetters.MaxLength" />
+            </label>
 
             <div class="columns">
                 @for (var i = 0; i < slots.Length; i++)
@@ -74,6 +67,18 @@
 
     @if (ready && Id is not null)
     {
+        <h2>Retirer du jeu</h2>
+        @if (retired)
+        {
+            <p>Ce mot est retiré : aucun joueur ne le reçoit plus.</p>
+            <button type="button" class="secondary" disabled="@saving" @onclick="() => SetRetiredAsync(false)">Remettre dans le jeu</button>
+        }
+        else
+        {
+            <p>Un mot retiré n'est plus donné à personne. Les joueurs qui l'avaient en cours passent à un autre.</p>
+            <button type="button" class="secondary" disabled="@saving" @onclick="() => SetRetiredAsync(true)">Retirer ce mot</button>
+        }
+
         <h2>Supprimer</h2>
         @if (confirmDelete)
         {
@@ -92,17 +97,13 @@
 
 @code {
     private string word = "";
-    private DateOnly date;
     private ImageSlot[] slots = NewSlots();
     private string? error, success;
-    private bool ready, saving, confirmDelete;
+    private bool ready, saving, confirmDelete, retired;
 
     /// <summary>The puzzle to change, or null to create one.</summary>
     [Parameter]
     public Guid? Id { get; set; }
-
-    [SupplyParameterFromQuery(Name = "date")]
-    private string? RequestedDate { get; set; }
 
     /// <summary>The word chosen on the ideas page.</summary>
     [SupplyParameterFromQuery(Name = "mot")]
@@ -123,7 +124,6 @@
         {
             word = RequestedWord ?? "";
             slots = NewSlots();
-            date = DateOnly.TryParseExact(RequestedDate, "yyyy-MM-dd", out var requested) ? requested : await FindFreeDayAsync();
             ready = true;
             return;
         }
@@ -134,7 +134,7 @@
             return;
         }
         word = puzzle.Word;
-        date = puzzle.PlayDate;
+        retired = puzzle.Retired;
         var images = await Task.WhenAll(puzzle.ImageIds.Select(DataApi.GetImageAsync));
         slots =
         [
@@ -151,20 +151,6 @@
         ready = true;
     }
 
-    private async Task<DateOnly> FindFreeDayAsync()
-    {
-        var day = Calendar.Today;
-        foreach (var puzzle in await DataApi.GetPuzzlesFromAsync(day))
-        {
-            if (puzzle.PlayDate != day)
-            {
-                break;
-            }
-            day = day.AddDays(1);
-        }
-        return day;
-    }
-
     private Task SaveAsync() => RunAsync(async () =>
     {
         success = null;
@@ -179,14 +165,14 @@
             inputs.Add(new(slot.SavedId, await ReadAsync(slot.File), slot.Source, slot.Author, slot.LicenseNotes));
         }
 
-        var saved = $"Le mot « {word.Trim()} » est prévu pour le {French.LongDate(date)}.";
+        var saved = $"Le mot « {word.Trim()} » est enregistré.";
         error = Id is { } id
-            ? await PuzzleAdmin.UpdateAsync(id, word, date, inputs)
-            : await PuzzleAdmin.CreateAsync(word, date, inputs);
+            ? await PuzzleAdmin.UpdateAsync(id, word, inputs)
+            : await PuzzleAdmin.CreateAsync(word, inputs);
         if (error is null)
         {
             // Shows the new pictures, or an empty form for the next word.
-            RequestedDate = RequestedWord = null;
+            RequestedWord = null;
             await LoadAsync();
             success = saved;
         }
@@ -216,6 +202,13 @@
     }
 
     private static string SearchForm(int number) => $"photo-search-{number}";
+
+    private Task SetRetiredAsync(bool value) => RunAsync(async () =>
+    {
+        success = null;
+        await DataApi.SetPuzzleRetiredAsync(Id!.Value, value);
+        retired = value;
+    });
 
     private Task DeleteAsync() => RunAsync(async () =>
     {

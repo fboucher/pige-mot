@@ -1,23 +1,16 @@
-@* Shown on every admin page while one of the next days has no word. *@
-@if (missing.Count > 0)
+@* Shown on the admin pages when a player could soon run out of words. *@
+@if (Stock is { } stock && stock.Waiting < LowWaiting)
 {
     <p class="message error" role="status">
-        @(missing.Count == 1 ? "Il manque 1 mot" : $"Il manque {missing.Count} mots") pour les @Schedule.WarningDays prochains jours.
-        Premier jour sans mot : @French.LongDate(missing[0]).
-        <a href="@($"/admin/mots/nouveau?date={missing[0]:yyyy-MM-dd}")">Créer un mot</a>
+        @(stock.Waiting == 0 ? "Un joueur n'a plus de mot à jouer." : $"Il ne reste que {stock.Waiting} mot(s) au joueur le plus avancé.")
+        <a href="/admin/mots/nouveau">Créer un mot</a>
     </p>
 }
 
 @code {
-    private List<DateOnly> missing = [];
+    private const int LowWaiting = 14;
 
+    /// <summary>Null while it is loading.</summary>
     [Parameter, EditorRequired]
-    public DateOnly Today { get; set; }
-
-    /// <summary>The puzzles from today on, or null while they are loading.</summary>
-    [Parameter, EditorRequired]
-    public IReadOnlyList<Puzzle>? Puzzles { get; set; }
-
-    protected override void OnParametersSet() =>
-        missing = Puzzles is null ? [] : Schedule.MissingDays(Today, Puzzles);
+    public PuzzleStock? Stock { get; set; }
 }

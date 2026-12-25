@@ -5,7 +5,7 @@ With both API keys (see [suggestions](suggestions.md) and [photos](photos.md)), 
 1. It takes a suggested word, or asks Claude for new ones.
 2. It searches Pixabay for each of the four pictures and keeps three candidates each.
 3. Claude looks at the twelve pictures, chooses four, and approves the puzzle or not.
-4. An approved puzzle is in the game at once. A refused word is not tried again.
+4. An approved puzzle is in the game at once. A refused word is not tried again, nor one that failed three times.
 
 The **Robot** page shows what it did and why, pauses it, and tries a word on request.
 

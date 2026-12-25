@@ -14,6 +14,21 @@ public class GeneratorTests
     public void Works_only_when_allowed_and_needed(bool configured, bool paused, int today, int waiting, GeneratorState expected) =>
         Assert.Equal(expected, GeneratorService.Decide(configured, paused, today, new(waiting, waiting), new()));
 
+    [Fact]
+    public void Gives_up_on_a_rejected_word_or_one_that_keeps_failing()
+    {
+        static GeneratorLog Entry(string word, string outcome) => new(Guid.NewGuid(), word, outcome, "");
+
+        var givenUp = PuzzleGenerator.GivenUp(
+        [
+            Entry("refusé", GeneratorLog.Rejected),
+            Entry("cassé", GeneratorLog.Failed), Entry("cassé", GeneratorLog.Failed), Entry("cassé", GeneratorLog.Failed),
+            Entry("malchance", GeneratorLog.Failed), Entry("malchance", GeneratorLog.Failed),
+        ]);
+
+        Assert.Equal(["cassé", "refusé"], givenUp.Order(StringComparer.Ordinal));
+    }
+
     private static IReadOnlyList<int>? Check(bool approved, params int[] choices) =>
         PuzzleReviewer.Check(new() { Approved = approved, Choices = [.. choices] }, [3, 3, 1, 3]);
 

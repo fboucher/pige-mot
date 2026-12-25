@@ -102,11 +102,16 @@ public class PhotoSearch(HttpClient http, IMemoryCache cache, IOptions<PhotoOpti
     }
 
     /// <summary>Copies a chosen photo to the server. Returns null when that fails.</summary>
-    public async Task<byte[]?> DownloadAsync(Photo photo)
+    public Task<byte[]?> DownloadAsync(Photo photo) => DownloadAsync(photo, photo.DownloadUrl);
+
+    /// <summary>The smaller picture, enough to judge a photo.</summary>
+    public Task<byte[]?> DownloadPreviewAsync(Photo photo) => DownloadAsync(photo, photo.PreviewUrl);
+
+    private async Task<byte[]?> DownloadAsync(Photo photo, string url)
     {
         try
         {
-            return await http.GetByteArrayAsync(photo.DownloadUrl);
+            return await http.GetByteArrayAsync(url);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {

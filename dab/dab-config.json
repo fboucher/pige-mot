@@ -191,6 +191,36 @@
           ]
         }
       ]
+    },
+    "GeneratorLog": {
+      "source": {
+        "object": "public.generator_log",
+        "type": "table"
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "create",
+            "read"
+          ]
+        }
+      ]
+    },
+    "GeneratorSetting": {
+      "source": {
+        "object": "public.generator_settings",
+        "type": "table"
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "read",
+            "update"
+          ]
+        }
+      ]
     }
   }
 }

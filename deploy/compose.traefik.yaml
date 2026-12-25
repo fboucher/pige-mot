@@ -22,6 +22,8 @@ services:
       Suggestions__Model: ${ANTHROPIC_MODEL:-}
       Photos__ApiKey: ${PIXABAY_API_KEY:-}
       TrustedProxies: ${TRUSTED_PROXIES:-}
+      Generator__DailyLimit: ${GENERATOR_DAILY_LIMIT:-10}
+      Generator__Target: ${GENERATOR_TARGET:-100}
       Demo__SeedPuzzles: ${DEMO_PUZZLES:-false}
     volumes:
       - images:/data/images

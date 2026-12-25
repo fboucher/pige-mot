@@ -55,6 +55,11 @@ builder.Services.AddScoped<PuzzleAdminService>();
 builder.Services.Configure<SuggestionOptions>(builder.Configuration.GetSection("Suggestions"));
 builder.Services.AddSingleton<PuzzleSuggester>();
 builder.Services.AddScoped<WordIdeaService>();
+builder.Services.Configure<GeneratorOptions>(builder.Configuration.GetSection("Generator"));
+builder.Services.AddSingleton<PuzzleReviewer>();
+builder.Services.AddScoped<PuzzleGenerator>();
+builder.Services.AddSingleton<GeneratorService>();
+builder.Services.AddHostedService(services => services.GetRequiredService<GeneratorService>());
 builder.Services.Configure<PhotoOptions>(builder.Configuration.GetSection("Photos"));
 builder.Services.AddHttpClient<PhotoSearch>(client =>
 {

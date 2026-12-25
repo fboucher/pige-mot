@@ -1,0 +1,101 @@
+@page "/admin/generateur"
+@rendermode ConnectedOnly
+@inject GeneratorService Robot
+@inject DataApiClient DataApi
+@inject IOptions<GeneratorOptions> Options
+@inject ILogger<Generator> Logger
+
+<PageTitle>Robot - Pige-Mot</PageTitle>
+
+<section class="card">
+    <h1>Robot</h1>
+    <p>Le robot prépare des mots tout seul : Claude choisit un mot, le robot cherche des photos sur Pixabay, puis Claude vérifie les quatre images avant de mettre le mot en jeu.</p>
+
+    @if (error is not null)
+    {
+        <p class="message error" role="alert">@error</p>
+    }
+    @if (status is not null)
+    {
+        <p class="message" role="status">@Describe(status.State)</p>
+        <p>@status.Stock.Total mot(s) en jeu, dont @status.Stock.Waiting encore à trouver pour le joueur le plus avancé (objectif : @Options.Value.Target).
+            @status.Today essai(s) aujourd'hui sur @Options.Value.DailyLimit.</p>
+        @if (status.State != GeneratorState.NotConfigured)
+        {
+            <div class="choices">
+                <button type="button" class="primary" disabled="@(busy || Robot.IsBusy || status.State == GeneratorState.DailyLimitReached)" @onclick="TryNowAsync">@(busy ? "Le robot travaille..." : "Essayer un mot maintenant")</button>
+                <button type="button" class="secondary" disabled="@busy" @onclick="TogglePauseAsync">@(status.State == GeneratorState.Paused ? "Reprendre" : "Mettre en pause")</button>
+                <button type="button" class="secondary" disabled="@busy" @onclick="LoadAsync">Actualiser</button>
+            </div>
+        }
+
+        <h2>Derniers essais</h2>
+        <table>
+            <thead><tr><th>Mot</th><th>Résultat</th><th>Raison</th></tr></thead>
+            <tbody>
+                @foreach (var entry in log)
+                {
+                    <tr @key="entry.Id">
+                        <td>@entry.Word</td>
+                        <td>@(entry.Outcome == GeneratorLog.Published ? "En jeu" : entry.Outcome == GeneratorLog.Rejected ? "Écarté" : "Échec")</td>
+                        <td>@entry.Detail</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@code {
+    private const int Shown = 30;
+
+    private GeneratorStatus? status;
+    private List<GeneratorLog> log = [];
+    private string? error;
+    private bool busy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private Task LoadAsync() => RunAsync(async () =>
+    {
+        status = await Robot.GetStatusAsync(DataApi);
+        log = [.. (await DataApi.GetGeneratorLogAsync()).Take(Shown)];
+    });
+
+    private async Task TryNowAsync()
+    {
+        busy = true;
+        await RunAsync(() => Robot.TryNowAsync());
+        await LoadAsync();
+        busy = false;
+    }
+
+    private async Task TogglePauseAsync()
+    {
+        await RunAsync(() => DataApi.SetGeneratorPausedAsync(status!.State != GeneratorState.Paused));
+        await LoadAsync();
+    }
+
+    private static string Describe(GeneratorState state) => state switch
+    {
+        GeneratorState.NotConfigured => "Le robot est éteint. Il lui faut ANTHROPIC_API_KEY, ANTHROPIC_MODEL et PIXABAY_API_KEY, et une limite par jour plus grande que zéro.",
+        GeneratorState.Paused => "Le robot est en pause.",
+        GeneratorState.DailyLimitReached => "Le robot a fini pour aujourd'hui.",
+        GeneratorState.EnoughPuzzles => "Il y a assez de mots en réserve. Le robot attend.",
+        _ => "Le robot est actif.",
+    };
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        error = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Logger.LogError(ex, "The generator page could not reach the database.");
+            error = "La base de données ne répond pas. Réessayez dans quelques instants.";
+        }
+    }
+}

@@ -14,7 +14,7 @@ Clicking a photo copies it to the **Banque d'images** at once. An image stays th
 
 How the app follows Pixabay's rules:
 
-- It searches only for the word the admin is working on, and remembers each answer for 24 hours, until it restarts.
+- It searches for the word the admin or the [robot](generator.md) is working on, and remembers each answer for 24 hours, until it restarts.
 - The search results come from Pixabay's servers. A chosen photo is copied to the `images` volume, and players only ever load that copy.
 - The source page, author and license are saved with the picture. Players never receive them, because the address of the page describes the photo and could give away the answer.
 - The key stays on the server.

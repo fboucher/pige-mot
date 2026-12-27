@@ -143,6 +143,21 @@
         }
       ]
     },
+    "PlayerAction": {
+      "source": {
+        "object": "public.player_actions",
+        "type": "table"
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "create",
+            "read"
+          ]
+        }
+      ]
+    },
     "CoinBalance": {
       "source": {
         "object": "public.coin_balances",

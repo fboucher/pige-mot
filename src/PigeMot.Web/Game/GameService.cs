@@ -15,7 +15,7 @@ public record PuzzleView(
 /// Each player meets the puzzles in their own random order. They move to the next one once they have
 /// solved the one they are on.
 /// </summary>
-public class GameService(DataApiClient dataApi, IOptions<CoinOptions> coins)
+public class GameService(DataApiClient dataApi, IOptions<CoinOptions> coins, ILogger<GameService> logger)
 {
     public int RevealLetterCost => coins.Value.RevealLetter;
 
@@ -35,7 +35,7 @@ public class GameService(DataApiClient dataApi, IOptions<CoinOptions> coins)
                 && await dataApi.GetPuzzleAsync(last.PuzzleId) is { Retired: false } current
                 && !await dataApi.IsSolvedAsync(userId, current.Id))
             {
-                return await ToViewAsync(userId, current);
+                return await OpenAsync(userId, current);
             }
 
             var done = (await dataApi.GetSolvedAsync(userId)).Select(s => s.PuzzleId).ToHashSet();
@@ -48,7 +48,7 @@ public class GameService(DataApiClient dataApi, IOptions<CoinOptions> coins)
             }
             if (await dataApi.TryCreatePlayerPuzzleAsync(new(userId, (last?.Position ?? 0) + 1, next.Id)))
             {
-                return await ToViewAsync(userId, next);
+                return await OpenAsync(userId, next);
             }
         }
         throw new HttpRequestException("Could not choose the next puzzle.");
@@ -68,12 +68,18 @@ public class GameService(DataApiClient dataApi, IOptions<CoinOptions> coins)
     public async Task<PuzzleView?> TrySolveAsync(Guid userId, Guid puzzleId, string answer)
     {
         var puzzle = await GetPlayableAsync(userId, puzzleId);
-        if (puzzle is null || answer != WordLetters.Convert(puzzle.Word))
+        if (puzzle is null)
         {
+            return null;
+        }
+        if (answer != WordLetters.Convert(puzzle.Word))
+        {
+            await RecordAsync(userId, puzzleId, PlayerAction.Wrong);
             return null;
         }
         // Does nothing when the puzzle is already solved, so the coins are earned once.
         await dataApi.SaveSolvedAsync(new(userId, puzzleId, coins.Value.Solve));
+        await RecordAsync(userId, puzzleId, PlayerAction.Solved);
         return ToView(puzzle, solved: true, []);
     }
 
@@ -106,9 +112,32 @@ public class GameService(DataApiClient dataApi, IOptions<CoinOptions> coins)
         {
             return view;
         }
-        return await dataApi.TryBuyHintAsync(new(userId, puzzleId, letterIndex, cost))
-            ? await ToViewAsync(userId, puzzle)
-            : null;
+        if (!await dataApi.TryBuyHintAsync(new(userId, puzzleId, letterIndex, cost)))
+        {
+            return null;
+        }
+        await RecordAsync(userId, puzzleId, PlayerAction.Hint);
+        return await ToViewAsync(userId, puzzle);
+    }
+
+    private async Task<PuzzleView> OpenAsync(Guid userId, Puzzle puzzle)
+    {
+        var view = await ToViewAsync(userId, puzzle);
+        await RecordAsync(userId, puzzle.Id, PlayerAction.Opened);
+        return view;
+    }
+
+    /// <summary>Records an action for the statistics. A failure is logged and does not stop the game.</summary>
+    private async Task RecordAsync(Guid userId, Guid puzzleId, string kind)
+    {
+        try
+        {
+            await dataApi.CreatePlayerActionAsync(new(Guid.NewGuid(), userId, puzzleId, kind));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            logger.LogWarning(ex, "A player action ({Kind}) could not be recorded.", kind);
+        }
     }
 
     /// <summary>A puzzle the player was given. The others stay secret until their turn.</summary>

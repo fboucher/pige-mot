@@ -189,6 +189,8 @@ public class DataApiClient(HttpClient http)
         return true;
     }
 
+    public Task CreatePlayerActionAsync(PlayerAction action) => CreateAsync("PlayerAction", action);
+
     public async Task<int> GetCoinsAsync(Guid userId) =>
         (await GetOneAsync<CoinBalance>($"CoinBalance/user_id/{userId}"))?.Coins ?? 0;
 

@@ -1,0 +1,151 @@
+@page "/admin/statistiques"
+@rendermode ConnectedOnly
+@inject DataApiClient DataApi
+@inject GameCalendar Calendar
+@inject ILogger<Statistics> Logger
+
+<PageTitle>Statistiques - Pige-Mot</PageTitle>
+
+<section class="card wide">
+    <h1>Statistiques</h1>
+    <p>Sans les comptes administrateurs. Les visites et les mauvaises réponses sont comptées depuis qu'elles sont enregistrées.</p>
+
+    @if (error is not null)
+    {
+        <p class="message error" role="alert">@error</p>
+    }
+
+    @if (totals is not null)
+    {
+        <dl class="totals">
+            <div><dt>Joueurs actifs, 7 jours</dt><dd>@totals.Active7</dd></div>
+            <div><dt>Joueurs actifs, 30 jours</dt><dd>@totals.Active30</dd></div>
+            <div><dt>Mots trouvés</dt><dd>@totals.Solved</dd></div>
+            <div><dt>Indices achetés</dt><dd>@totals.Hints</dd></div>
+            <div><dt>Mauvaises réponses</dt><dd>@totals.Wrong</dd></div>
+            <div><dt>Pièces en main</dt><dd>@totals.Coins</dd></div>
+            <div><dt>Mots par visite</dt><dd>@StatsFormat.Average(totals.SolvedPerVisit)</dd></div>
+            <div><dt>Durée typique d'une visite</dt><dd>@StatsFormat.Duration(totals.VisitSeconds)</dd></div>
+        </dl>
+
+        <h2>Joueurs</h2>
+        <SortableTable TRow="PlayerStats" Rows="players" Columns="PlayerColumns" />
+
+        <h2>Mots</h2>
+        <p>Les plus difficiles d'abord. « Abandons » : joueurs encore sur ce mot, absents depuis 7 jours ou plus.</p>
+        <SortableTable TRow="WordStats" Rows="words" Columns="WordColumns">
+            <Actions Context="word">
+                <button type="button" class="link" disabled="@saving" @onclick="() => SetRetiredAsync(word, !word.Retired)"
+                        aria-label="@((word.Retired ? "Remettre dans le jeu " : "Retirer ") + word.Word)">
+                    @(word.Retired ? "Remettre" : "Retirer")
+                </button>
+            </Actions>
+        </SortableTable>
+
+        <div class="columns top">
+            <div>
+                <h2>Mots trouvés par jour</h2>
+                <table class="stats">
+                    <thead><tr><th>Jour</th><th>Mots</th></tr></thead>
+                    <tbody>
+                        @foreach (var day in days)
+                        {
+                            <tr><td>@day.Day</td><td>@day.Solved</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div>
+                <h2>Nouveaux joueurs par semaine</h2>
+                <table class="stats">
+                    <thead><tr><th>Semaine du</th><th>Joueurs</th></tr></thead>
+                    <tbody>
+                        @foreach (var week in weeks)
+                        {
+                            <tr><td>@week.Week</td><td>@week.Players</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private string? error;
+    private bool saving;
+    private GlobalStats? totals;
+    private List<PlayerStats> players = [];
+    private List<WordStats> words = [];
+    private List<DailySolved> days = [];
+    private List<WeeklyNewPlayers> weeks = [];
+
+    private IReadOnlyList<TableColumn<PlayerStats>> PlayerColumns =>
+    [
+        new("Joueur", p => p.Username, p => p.Username),
+        new("Dernière visite", p => p.LastVisitAt, p => p.LastVisitAt is { } at
+            ? Calendar.LocalTime(at).ToString("yyyy-MM-dd HH:mm") : StatsFormat.None),
+        new("Sa durée", p => p.LastVisitSeconds, p => StatsFormat.Duration(p.LastVisitSeconds)),
+        new("Ses mots", p => p.LastVisitSolved, p => p.LastVisitSolved?.ToString() ?? StatsFormat.None),
+        new("Mots par visite", p => p.SolvedPerVisit, p => StatsFormat.Average(p.SolvedPerVisit)),
+        new("Visite typique", p => p.VisitSeconds, p => StatsFormat.Duration(p.VisitSeconds)),
+        new("Pièces", p => p.Coins, p => p.Coins.ToString()),
+        new("Mots trouvés", p => p.Solved, p => p.Solved.ToString()),
+        new("Indices", p => p.Hints, p => p.Hints.ToString()),
+        new("Mauvaises réponses", p => p.Wrong, p => p.Wrong.ToString()),
+        new("Jours sur 7", p => p.Days7, p => p.Days7.ToString()),
+        new("Jours sur 30", p => p.Days30, p => p.Days30.ToString()),
+        new("Mots restants", p => p.WordsLeft, p => p.WordsLeft.ToString()),
+        new("Indices par mot", p => p.HintsPerSolved, p => StatsFormat.Average(p.HintsPerSolved)),
+    ];
+
+    private static readonly IReadOnlyList<TableColumn<WordStats>> WordColumns =
+    [
+        new("N°", w => w.Number, w => w.Number.ToString()),
+        new("Mot", w => w.Word, w => w.Retired ? $"{w.Word} (retiré)" : w.Word, w => $"/admin/mots/{w.PuzzleId}"),
+        new("Reçu par", w => w.Received, w => w.Received.ToString()),
+        new("Trouvé par", w => w.Solved, w => w.Solved.ToString()),
+        new("Sans indice", w => StatsFormat.Ratio(w.SolvedWithoutHint, w.Received), w => StatsFormat.Share(w.SolvedWithoutHint, w.Received)),
+        new("Du premier coup", w => StatsFormat.Ratio(w.FirstTry, w.TrackedSolves), w => StatsFormat.Share(w.FirstTry, w.TrackedSolves)),
+        new("Indices", w => w.Hints, w => w.Hints.ToString()),
+        new("Mauvaises réponses par joueur", w => w.WrongPerPlayer, w => StatsFormat.Average(w.WrongPerPlayer)),
+        new("Temps typique", w => w.TypicalSeconds, w => StatsFormat.Duration(w.TypicalSeconds)),
+        new("Abandons", w => w.Stopped, w => w.Stopped.ToString()),
+    ];
+
+    protected override Task OnInitializedAsync() => RunAsync(async () =>
+    {
+        players = await DataApi.GetPlayerStatsAsync();
+        words = await LoadWordsAsync();
+        days = await DataApi.GetDailySolvedAsync();
+        weeks = await DataApi.GetWeeklyNewPlayersAsync();
+        totals = await DataApi.GetGlobalStatsAsync();
+    });
+
+    private async Task<List<WordStats>> LoadWordsAsync() => [.. StatsFormat.HardestFirst(await DataApi.GetWordStatsAsync())];
+
+    private async Task SetRetiredAsync(WordStats word, bool retired)
+    {
+        saving = true;
+        await RunAsync(async () =>
+        {
+            await DataApi.SetPuzzleRetiredAsync(word.PuzzleId, retired);
+            words = await LoadWordsAsync();
+        });
+        saving = false;
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        error = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Logger.LogError(ex, "The statistics page could not reach the database.");
+            error = "La base de données ne répond pas. Réessayez dans quelques instants.";
+        }
+    }
+}

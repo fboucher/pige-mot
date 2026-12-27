@@ -561,3 +561,60 @@ form.detached:not(.top-bar form) {
     gap: 0 0.75rem;
     min-height: 3rem;
 }
+
+/* Statistics */
+
+.columns.top {
+    align-items: start;
+}
+
+.card.wide {
+    max-width: 80rem;
+}
+
+.totals {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0.75rem;
+    margin: 1rem 0 0;
+}
+
+.totals div {
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+}
+
+.totals dt {
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.totals dd {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+}
+
+.scroll {
+    overflow-x: auto;
+}
+
+.stats {
+    font-size: 0.85rem;
+}
+
+.stats th {
+    vertical-align: bottom;
+}
+
+.stats td {
+    white-space: nowrap;
+}
+
+main .stats th button.link {
+    color: var(--ink);
+    font-weight: 700;
+    text-align: left;
+    text-decoration: none;
+}

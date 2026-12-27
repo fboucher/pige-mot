@@ -57,6 +57,27 @@ public record GeneratorSetting(int Id, bool Paused);
 
 public record SolvedPuzzle(Guid UserId, Guid PuzzleId, int CoinsEarned);
 
+/// <summary>The statistics of a player who is not an admin. Visit values are null before their first recorded visit.</summary>
+public record PlayerStats(
+    Guid UserId, string Username, DateTimeOffset? LastVisitAt, double? LastVisitSeconds, int? LastVisitSolved,
+    double? SolvedPerVisit, double? VisitSeconds, int Coins, int Solved, int Hints, int Wrong,
+    int Days7, int Days30, int WordsLeft, double? HintsPerSolved);
+
+/// <param name="FirstTry">Solved without a wrong answer, out of <paramref name="TrackedSolves"/>.</param>
+/// <param name="Stopped">Players still on this word who have not played for 7 days.</param>
+public record WordStats(
+    Guid PuzzleId, int Number, string Word, bool Retired, int Received, int Solved, int SolvedWithoutHint,
+    int FirstTry, int TrackedSolves, int Hints, double? WrongPerPlayer, double? TypicalSeconds, int Stopped);
+
+public record GlobalStats(
+    int Coins, int Solved, int Hints, int Wrong, double? SolvedPerVisit, double? VisitSeconds, int Active7, int Active30);
+
+/// <param name="Day">As yyyy-MM-dd.</param>
+public record DailySolved(string Day, int Solved);
+
+/// <param name="Week">The Monday, as yyyy-MM-dd.</param>
+public record WeeklyNewPlayers(string Week, int Players);
+
 /// <summary>A hint that was bought: the position of a revealed letter, or <see cref="WrongLetters"/>.</summary>
 public record Hint(Guid UserId, Guid PuzzleId, int LetterIndex, int Cost)
 {

@@ -7,5 +7,8 @@ public class GameCalendar(TimeProvider clock)
 
     public DateOnly Today => DayOf(clock.GetUtcNow());
 
-    public DateOnly DayOf(DateTimeOffset moment) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, Montreal).DateTime);
+    public DateOnly DayOf(DateTimeOffset moment) => DateOnly.FromDateTime(LocalTime(moment));
+
+    /// <summary>The date and time in Montréal.</summary>
+    public DateTime LocalTime(DateTimeOffset moment) => TimeZoneInfo.ConvertTime(moment, Montreal).DateTime;
 }

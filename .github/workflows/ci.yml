@@ -21,3 +21,6 @@ jobs:
           dotnet-version: 11.0.x
 
       - run: dotnet test --configuration Release
+
+      # The statistics are calculated by the database.
+      - run: ./db/tests/run.sh

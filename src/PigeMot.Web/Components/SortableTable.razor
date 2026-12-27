@@ -1,0 +1,75 @@
+@* A table that a click on a column title sorts. Rows without a value stay at the end. *@
+@typeparam TRow
+
+<div class="scroll">
+    <table class="stats">
+        <thead>
+            <tr>
+                @foreach (var column in Columns)
+                {
+                    <th aria-sort="@AriaSort(column)">
+                        <button type="button" class="link" @onclick="() => SortBy(column)">@column.Title @Arrow(column)</button>
+                    </th>
+                }
+                @if (Actions is not null)
+                {
+                    <th></th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Sorted)
+            {
+                <tr @key="row">
+                    @foreach (var column in Columns)
+                    {
+                        <td>
+                            @if (column.Link is { } link)
+                            {
+                                <a href="@link(row)">@column.Text(row)</a>
+                            }
+                            else
+                            {
+                                @column.Text(row)
+                            }
+                        </td>
+                    }
+                    @if (Actions is not null)
+                    {
+                        <td>@Actions(row)</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private string? sortedBy;
+    private bool descending;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TRow> Rows { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TableColumn<TRow>> Columns { get; set; } = [];
+
+    [Parameter]
+    public RenderFragment<TRow>? Actions { get; set; }
+
+    // Until a title is clicked, the rows keep the order they came in.
+    private IEnumerable<TRow> Sorted => Columns.FirstOrDefault(column => column.Title == sortedBy) is { } column
+        ? TableSort.By(Rows, column.Key, descending)
+        : Rows;
+
+    private void SortBy(TableColumn<TRow> column)
+    {
+        descending = sortedBy == column.Title && !descending;
+        sortedBy = column.Title;
+    }
+
+    private string Arrow(TableColumn<TRow> column) => column.Title != sortedBy ? "" : descending ? "▼" : "▲";
+
+    private string? AriaSort(TableColumn<TRow> column) =>
+        column.Title != sortedBy ? null : descending ? "descending" : "ascending";
+}

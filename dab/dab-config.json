@@ -158,6 +158,91 @@
         }
       ]
     },
+    "PlayerStats": {
+      "source": {
+        "object": "public.player_stats",
+        "type": "view",
+        "key-fields": [
+          "user_id"
+        ]
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "read"
+          ]
+        }
+      ]
+    },
+    "WordStats": {
+      "source": {
+        "object": "public.word_stats",
+        "type": "view",
+        "key-fields": [
+          "puzzle_id"
+        ]
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "read"
+          ]
+        }
+      ]
+    },
+    "GlobalStats": {
+      "source": {
+        "object": "public.global_stats",
+        "type": "view",
+        "key-fields": [
+          "id"
+        ]
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "read"
+          ]
+        }
+      ]
+    },
+    "DailySolved": {
+      "source": {
+        "object": "public.daily_solved",
+        "type": "view",
+        "key-fields": [
+          "day"
+        ]
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "read"
+          ]
+        }
+      ]
+    },
+    "WeeklyNewPlayers": {
+      "source": {
+        "object": "public.weekly_new_players",
+        "type": "view",
+        "key-fields": [
+          "week"
+        ]
+      },
+      "permissions": [
+        {
+          "role": "anonymous",
+          "actions": [
+            "read"
+          ]
+        }
+      ]
+    },
     "CoinBalance": {
       "source": {
         "object": "public.coin_balances",

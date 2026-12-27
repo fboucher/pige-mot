@@ -191,6 +191,18 @@ public class DataApiClient(HttpClient http)
 
     public Task CreatePlayerActionAsync(PlayerAction action) => CreateAsync("PlayerAction", action);
 
+    public Task<List<PlayerStats>> GetPlayerStatsAsync() =>
+        GetAsync<PlayerStats>($"PlayerStats?$orderby=username&$first={ListLimit}");
+
+    public Task<List<WordStats>> GetWordStatsAsync() => GetAsync<WordStats>($"WordStats?$orderby=number&$first={ListLimit}");
+
+    public async Task<GlobalStats?> GetGlobalStatsAsync() => await GetOneAsync<GlobalStats>("GlobalStats");
+
+    public Task<List<DailySolved>> GetDailySolvedAsync() => GetAsync<DailySolved>("DailySolved?$orderby=day desc");
+
+    public Task<List<WeeklyNewPlayers>> GetWeeklyNewPlayersAsync() =>
+        GetAsync<WeeklyNewPlayers>("WeeklyNewPlayers?$orderby=week desc");
+
     public async Task<int> GetCoinsAsync(Guid userId) =>
         (await GetOneAsync<CoinBalance>($"CoinBalance/user_id/{userId}"))?.Coins ?? 0;
 

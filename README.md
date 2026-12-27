@@ -49,12 +49,20 @@ Data lives in three named volumes. They survive `docker compose down` and rebuil
 
 Add a numbered script to `db/migrations`. It runs once on each database, at the next `docker compose up --build`. Never edit a script that has already run. If the app needs a new table, add it to `dab/dab-config.json` too.
 
+The **Statistiques** page shows how the players and the words are doing, admin accounts left out. The calculations are views of the database.
+
 ## Run the tests
 
 With the .NET 11 SDK:
 
 ```bash
 dotnet test
+```
+
+The database has its own tests, which need Docker:
+
+```bash
+./db/tests/run.sh
 ```
 
 ## Word list

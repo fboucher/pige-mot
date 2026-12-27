@@ -64,3 +64,12 @@ public record Hint(Guid UserId, Guid PuzzleId, int LetterIndex, int Cost)
 }
 
 public record CoinBalance(Guid UserId, int Coins);
+
+/// <summary>Something a player did on a puzzle. The database gives it its time.</summary>
+public record PlayerAction(Guid Id, Guid UserId, Guid PuzzleId, string Kind)
+{
+    public const string Opened = "opened";
+    public const string Wrong = "wrong";
+    public const string Hint = "hint";
+    public const string Solved = "solved";
+}
